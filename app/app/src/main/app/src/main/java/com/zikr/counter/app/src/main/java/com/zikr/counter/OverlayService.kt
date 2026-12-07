@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -22,12 +23,48 @@ import android.view.WindowManager
 import android.widget.TextView
 import kotlin.math.abs
 
+object Cfg {
+    val colors = intArrayOf(
+        Color.parseColor("#1B7F5C"),
+        Color.parseColor("#1E6FD9"),
+        Color.parseColor("#D93B3B"),
+        Color.parseColor("#7B4FD1"),
+        Color.parseColor("#E8832A"),
+        Color.parseColor("#2B2B2B"),
+        Color.WHITE,
+        Color.TRANSPARENT
+    )
+    const val WHITE = 6
+    const val CLEAR = 7
+
+    fun style(tv: TextView, colorIndex: Int, alphaPct: Int, d: Float, sizeDp: Int) {
+        val idx = colorIndex.coerceIn(0, 7)
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.OVAL
+        if (idx == CLEAR) {
+            g.setColor(Color.TRANSPARENT)
+            g.setStroke((3 * d).toInt(), Color.WHITE)
+            tv.setTextColor(Color.WHITE)
+            tv.setShadowLayer(6f, 0f, 0f, Color.BLACK)
+        } else {
+            g.setColor(colors[idx])
+            tv.setTextColor(if (idx == WHITE) Color.parseColor("#222222") else Color.WHITE)
+            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        }
+        tv.background = g
+        tv.alpha = alphaPct / 100f
+        tv.textSize = sizeDp * 0.28f
+    }
+}
+
 class OverlayService : Service() {
 
     private lateinit var wm: WindowManager
+    private lateinit var prefs: SharedPreferences
     private var circle: TextView? = null
     private lateinit var params: WindowManager.LayoutParams
     private var count = 0
+    private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -36,9 +73,25 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        count = getSharedPreferences("zikr", MODE_PRIVATE).getInt("count", 0)
+        prefs = getSharedPreferences("zikr", MODE_PRIVATE)
+        count = prefs.getInt("count", 0)
         startAsForeground()
         createCircle()
+
+        val l = object : SharedPreferences.OnSharedPreferenceChangeListener {
+            override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
+                val tv = circle
+                if (tv == null) return
+                if (key == "count") {
+                    count = prefs.getInt("count", 0)
+                    tv.text = count.toString()
+                } else if (key == "size" || key == "alpha" || key == "color") {
+                    applySettings()
+                }
+            }
+        }
+        listener = l
+        prefs.registerOnSharedPreferenceChangeListener(l)
     }
 
     private fun startAsForeground() {
@@ -63,19 +116,26 @@ class OverlayService : Service() {
         }
     }
 
+    private fun applySettings() {
+        val tv = circle ?: return
+        val d = resources.displayMetrics.density
+        val size = prefs.getInt("size", 80)
+        params.width = (size * d).toInt()
+        params.height = (size * d).toInt()
+        Cfg.style(tv, prefs.getInt("color", 0), prefs.getInt("alpha", 90), d, size)
+        wm.updateViewLayout(tv, params)
+    }
+
     private fun createCircle() {
-        val size = (80 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
+        val size = prefs.getInt("size", 80)
+        val px = (size * d).toInt()
 
         val tv = TextView(this).apply {
             text = count.toString()
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            textSize = 22f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#CC1B7F5C"))
-            }
         }
+        Cfg.style(tv, prefs.getInt("color", 0), prefs.getInt("alpha", 90), d, size)
 
         val type = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -83,7 +143,7 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
         params = WindowManager.LayoutParams(
-            size, size, type,
+            px, px, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
@@ -152,7 +212,7 @@ class OverlayService : Service() {
     }
 
     private fun save() {
-        getSharedPreferences("zikr", MODE_PRIVATE).edit().putInt("count", count).apply()
+        prefs.edit().putInt("count", count).apply()
     }
 
     @Suppress("DEPRECATION")
@@ -173,6 +233,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        listener?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
         circle?.let { wm.removeView(it) }
         circle = null
         super.onDestroy()
