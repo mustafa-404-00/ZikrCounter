@@ -10,6 +10,8 @@ object Keys {
     const val COLOR = "color"
     const val COUNT = "count"
     const val THEME = "theme"
+    const val MODE = "mode"
+    const val UI_FONT = "ui_font"
     const val SHAPE = "shape"
     const val TEXT_SCALE = "text_scale"
     const val FONT = "font"
