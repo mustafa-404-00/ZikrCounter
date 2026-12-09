@@ -2,19 +2,17 @@ package com.zikr.counter
 
 import android.content.Intent
 import android.provider.Settings
-import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 
-object BehaviorPage {
+object BehaviorSection {
 
-    fun build(a: MainActivity): View {
+    fun addTo(a: MainActivity, root: LinearLayout) {
         val ui = a.ui
         val prefs = a.prefs
-        val root = ui.pageRoot()
-        root.addView(ui.pageTitle("السلوك", "حركة الدايرة، الضغط، والإخفاء التلقائي"))
 
         root.addView(
-            ui.group("الحركة", null, true) { b ->
+            ui.group(Icons.MOVE, "الحركة", "التصاق، تبهيت، قفل المكان", false) { b ->
                 ui.addSwitch(
                     b, "تلتصق بحافة الشاشة", "بعد ما تسيبها بتروح لأقرب حافة",
                     prefs.getBoolean(Keys.SNAP, false)
@@ -35,11 +33,19 @@ object BehaviorPage {
                     b, "تفتكر آخر مكان", null,
                     prefs.getBoolean(Keys.REMEMBER, true)
                 ) { v -> Prefs.setBool(a, Keys.REMEMBER, v) }
-            }, ui.lp(14)
+            }, ui.lp(12)
         )
 
         root.addView(
-            ui.group("الضغط", null, false) { b ->
+            ui.group(Icons.CLOSE, "الرمي والضغط", "رمي الدايرة لإخفائها، والضغطة الطويلة", false) { b ->
+                ui.addSwitch(
+                    b, "رمي الدايرة للإخفاء", "اسحبها لتحت لحد علامة ✕ زي ماسنجر",
+                    prefs.getBoolean(Keys.DRAG_DISMISS, true)
+                ) { v -> Prefs.setBool(a, Keys.DRAG_DISMISS, v) }
+                ui.addChoices(
+                    b, "لما أرميها", listOf("إخفاء (ترجع من الإشعار)", "إيقاف تام"),
+                    prefs.getInt(Keys.DISMISS_ACT, 0).coerceIn(0, 1)
+                ) { i -> Prefs.setInt(a, Keys.DISMISS_ACT, i) }
                 ui.addSwitch(
                     b, "ضغطتين سريعتين = تراجع عدّة", "بيبطّأ العد السريع شوية",
                     prefs.getBoolean(Keys.UNDO2, false)
@@ -57,17 +63,17 @@ object BehaviorPage {
         )
 
         root.addView(
-            ui.group("الإخفاء التلقائي", "في الألعاب والتطبيقات", false) { b ->
+            ui.group(Icons.EYE, "الإخفاء التلقائي", "في الألعاب والتطبيقات", false) { b ->
                 val ut = ui.note(a.usageStatus())
                 ut.textSize = 13f
                 a.usageText = ut
-                b.addView(ut, ui.lp(8))
+                b.addView(ut, ui.lp(4))
 
                 val grant = ui.btn("فتح صلاحية الوصول لاستخدام التطبيقات", 1)
                 grant.setOnClickListener {
                     a.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }
-                b.addView(grant, ui.lp(8, ui.dp(48)))
+                b.addView(grant, ui.lp(10, ui.dp(48)))
 
                 ui.addSwitch(
                     b, "إخفاء مؤقت الآن", "ترجع تظهر لما تقفله أو من الإشعار",
@@ -90,7 +96,7 @@ object BehaviorPage {
                     prefs.getBoolean(Keys.HIDE_FULL, false)
                 ) { v -> Prefs.setBool(a, Keys.HIDE_FULL, v) }
 
-                b.addView(pickerButton(a, "تطبيقات تختفي فيها", Keys.HIDE_APPS), ui.lp(14, ui.dp(48)))
+                b.addView(pickerButton(a, "تطبيقات تختفي فيها", Keys.HIDE_APPS), ui.lp(12, ui.dp(48)))
 
                 ui.addSwitch(
                     b, "العكس: تظهر في تطبيقات محددة بس", "لما تفعّله بتختفي في أي تطبيق مش في القائمة",
@@ -99,8 +105,6 @@ object BehaviorPage {
                 b.addView(pickerButton(a, "تطبيقات تظهر فيها بس", Keys.SHOW_APPS), ui.lp(8, ui.dp(48)))
             }, ui.lp(12)
         )
-
-        return ui.scroll(root)
     }
 
     private fun pickerButton(a: MainActivity, title: String, key: String): Button {
