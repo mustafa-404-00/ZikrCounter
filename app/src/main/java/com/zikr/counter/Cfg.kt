@@ -139,10 +139,11 @@ object Cfg {
             tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
 
-        val face = when (p.getInt(Keys.FONT, 1)) {
+        val face: Typeface = when (p.getInt(Keys.FONT, 1)) {
             0 -> Typeface.DEFAULT
             2 -> Typeface.SERIF
             3 -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            4 -> Fonts.head(tv.context) ?: Typeface.DEFAULT_BOLD
             else -> Typeface.DEFAULT_BOLD
         }
         tv.setTypeface(face)
