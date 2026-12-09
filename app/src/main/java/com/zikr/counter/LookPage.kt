@@ -8,18 +8,18 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-object LookPage {
+object CirclePage {
 
     fun build(a: MainActivity): View {
         val ui = a.ui
         val prefs = a.prefs
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("شكل الدايرة", "المعاينة بتتغير فوراً مع كل تعديل"))
+        root.addView(ui.pageTitle("الدايرة", "كل إعدادات الدايرة في مكان واحد"))
 
         val pv = TextView(a)
         pv.gravity = Gravity.CENTER
         val pbox = FrameLayout(a)
-        pbox.background = ui.round(ui.pal.preview, 24)
+        pbox.background = ui.round(ui.pal.preview, 28)
         pbox.addView(pv, FrameLayout.LayoutParams(ui.dp(80), ui.dp(80), Gravity.CENTER))
         a.registerPreview(pv)
         root.addView(pbox, ui.lp(14, ui.dp(190)))
@@ -57,7 +57,7 @@ object LookPage {
         }
 
         root.addView(
-            ui.group("الشكل والحجم", null, true) { b ->
+            ui.group(Icons.SHAPE, "الشكل والحجم", "الشكل، الحجم، الشفافية", true) { b ->
                 ui.addChoices(
                     b, "شكل الدايرة", listOf("دايرة", "مربع بحواف", "كبسولة"),
                     prefs.getInt(Keys.SHAPE, 0).coerceIn(0, 2)
@@ -93,7 +93,7 @@ object LookPage {
         )
 
         root.addView(
-            ui.group("الألوان", "10 ألوان + لون حر + تدرج", false) { b ->
+            ui.group(Icons.DROP, "الألوان", "10 ألوان + لون حر + تدرج", false) { b ->
                 val rows = arrayOf(LinearLayout(a), LinearLayout(a))
                 for (r in rows) {
                     r.orientation = LinearLayout.HORIZONTAL
@@ -142,7 +142,7 @@ object LookPage {
         )
 
         root.addView(
-            ui.group("الإطار والخط", null, false) { b ->
+            ui.group(Icons.TEXT, "الإطار والخط", "الإطار، خط الرقم، الأرقام العربية", false) { b ->
                 ui.addSlider(
                     b, "سُمك الإطار", 8,
                     prefs.getInt(Keys.BORDER_W, 0).coerceIn(0, 8),
@@ -163,8 +163,8 @@ object LookPage {
                     repaint()
                 }
                 ui.addChoices(
-                    b, "خط الرقم", listOf("عادي", "عريض", "سيريف", "سيريف عريض"),
-                    prefs.getInt(Keys.FONT, 1).coerceIn(0, 3)
+                    b, "خط الرقم", listOf("عادي", "عريض", "سيريف", "سيريف+", "خط التطبيق"),
+                    prefs.getInt(Keys.FONT, 1).coerceIn(0, 4)
                 ) { i ->
                     Prefs.setInt(a, Keys.FONT, i)
                     repaint()
@@ -185,6 +185,8 @@ object LookPage {
                 }
             }, ui.lp(12)
         )
+
+        BehaviorSection.addTo(a, root)
 
         paintSwatches()
         return ui.scroll(root)
