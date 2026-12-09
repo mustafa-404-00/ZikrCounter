@@ -12,6 +12,7 @@ object Keys {
     const val THEME = "theme"
     const val MODE = "mode"
     const val UI_FONT = "ui_font"
+    const val FONT_TRIED = "font_tried"
     const val SHAPE = "shape"
     const val TEXT_SCALE = "text_scale"
     const val FONT = "font"
@@ -35,6 +36,8 @@ object Keys {
     const val LONG_MS = "long_ms"
     const val POS_X = "pos_x"
     const val POS_Y = "pos_y"
+    const val DRAG_DISMISS = "drag_dismiss"
+    const val DISMISS_ACT = "dismiss_act"
 
     const val HIDE_GAMES = "hide_games"
     const val HIDE_FULL = "hide_full"
@@ -49,6 +52,7 @@ object Keys {
     const val R_TEXT = "r_text"
     const val R_MIN = "r_min"
     const val R_REPEAT = "r_repeat"
+    const val R_GAP = "r_gap"
     const val R_MODE = "r_mode"
     const val R_VOL = "r_vol"
     const val R_RATE = "r_rate"
@@ -58,6 +62,10 @@ object Keys {
     const val R_WIN = "r_win"
     const val R_FROM = "r_from"
     const val R_TO = "r_to"
+
+    const val SND_NEXT = "snd_next"
+    const val SND_SEL = "snd_sel"
+    const val SND_ROT = "snd_rot"
 }
 
 object Prefs {
