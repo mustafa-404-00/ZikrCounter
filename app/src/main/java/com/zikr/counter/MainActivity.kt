@@ -27,14 +27,16 @@ class MainActivity : Activity() {
     lateinit var prefs: SharedPreferences
     private lateinit var crashPrefs: SharedPreferences
     private lateinit var content: FrameLayout
-    private val navItems = ArrayList<LinearLayout>()
+    private val navPills = ArrayList<View>()
+    private val navIcons = ArrayList<IconView>()
+    private val navLabels = ArrayList<TextView>()
     private val cache = HashMap<Int, View>()
     private val previews = ArrayList<TextView>()
     var usageText: TextView? = null
     private var current = 0
 
-    private val tabs = arrayOf("الرئيسية", "الدايرة", "السلوك", "الذكر", "المظهر")
-    private val icons = arrayOf("🏠", "⭕", "⚙️", "🔔", "🎨")
+    private val tabs = arrayOf("الرئيسية", "الدايرة", "الذكر", "الإعدادات")
+    private val tabIcons = arrayOf(Icons.HOME, Icons.TARGET, Icons.WAVE, Icons.GEAR)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,10 +58,23 @@ class MainActivity : Activity() {
             return
         }
         try {
+            ensureFont()
             ui = Ui(this)
             buildShell(savedInstanceState?.getInt("page", 0) ?: 0)
         } catch (e: Throwable) {
             showCrash(Log.getStackTraceString(e))
+        }
+    }
+
+    private fun ensureFont() {
+        if (Fonts.custom(this) != null) return
+        val idx = prefs.getInt(Keys.UI_FONT, 0)
+        if (idx < 0 || idx >= Fonts.pairs.size) return
+        if (Fonts.isReady(this, idx)) return
+        if (prefs.getBoolean(Keys.FONT_TRIED, false)) return
+        prefs.edit().putBoolean(Keys.FONT_TRIED, true).apply()
+        Fonts.download(this, idx) { ok ->
+            if (ok) runOnUiThread { recreate() }
         }
     }
 
@@ -139,33 +154,33 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        val line = View(this)
-        line.setBackgroundColor(pal.line)
-        root.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
-
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.setBackgroundColor(pal.card)
-        nav.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), ui.dp(2))
+        nav.elevation = ui.dp(8).toFloat()
+        nav.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
+
         for (i in tabs.indices) {
             val item = LinearLayout(this)
             item.orientation = LinearLayout.VERTICAL
-            item.gravity = Gravity.CENTER
-            item.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8))
-            val ic = TextView(this)
-            ic.text = icons[i]
-            ic.textSize = 20f
-            ic.gravity = Gravity.CENTER
+            item.gravity = Gravity.CENTER_HORIZONTAL
+
+            val wrap = FrameLayout(this)
+            val pill = View(this)
+            val iv = ui.ic(tabIcons[i], pal.sub)
+            wrap.addView(pill, FrameLayout.LayoutParams(ui.dp(60), ui.dp(32), Gravity.CENTER))
+            wrap.addView(iv, FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
+            item.addView(wrap, LinearLayout.LayoutParams(ui.dp(60), ui.dp(32)))
+
             val lb = ui.tv(tabs[i], 11.5f, pal.sub, false)
             lb.gravity = Gravity.CENTER
-            item.addView(ic)
-            item.addView(lb)
+            item.addView(lb, ui.lp(3))
+
             item.setOnClickListener { select(i) }
-            ui.ripple(item)
-            val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            p.setMargins(ui.dp(3), ui.dp(4), ui.dp(3), ui.dp(4))
-            nav.addView(item, p)
-            navItems.add(item)
+            nav.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            navPills.add(pill)
+            navIcons.add(iv)
+            navLabels.add(lb)
         }
         root.addView(
             nav,
@@ -181,16 +196,11 @@ class MainActivity : Activity() {
 
     private fun select(i: Int) {
         current = i
-        for (k in navItems.indices) {
+        for (k in navPills.indices) {
             val sel = k == i
-            val nv = navItems[k]
-            nv.background = if (sel) ui.round(ui.withAlpha(ui.pal.accent, 40), 16) else null
-            (nv.getChildAt(1) as TextView).setTextColor(if (sel) ui.pal.accent else ui.pal.sub)
-            nv.getChildAt(0).animate()
-                .scaleX(if (sel) 1.2f else 1f)
-                .scaleY(if (sel) 1.2f else 1f)
-                .setDuration(160)
-                .start()
+            navPills[k].background = if (sel) ui.round(ui.withAlpha(ui.pal.accent, 45), 16) else null
+            navIcons[k].setTint(if (sel) ui.pal.accent else ui.pal.sub)
+            navLabels[k].setTextColor(if (sel) ui.pal.accent else ui.pal.sub)
         }
         showPage(i)
     }
@@ -200,10 +210,9 @@ class MainActivity : Activity() {
         if (cached != null && i != 0) return cached
         val v: View = when (i) {
             0 -> HomePage.build(this)
-            1 -> LookPage.build(this)
-            2 -> BehaviorPage.build(this)
-            3 -> DhikrPage.build(this)
-            else -> ThemePage.build(this)
+            1 -> CirclePage.build(this)
+            2 -> SoundPage.build(this)
+            else -> SettingsPage.build(this)
         }
         cache[i] = v
         return v
@@ -307,6 +316,11 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "مقدرتش أقرأ الملف", Toast.LENGTH_LONG).show()
             }
+        } else if (requestCode == 101) {
+            val ok = Sounds.add(this, uri)
+            val msg = if (ok) "تمت إضافة الصوت" else "مقدرتش أضيف الملف"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            if (ok) recreate()
         }
     }
 }
