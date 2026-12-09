@@ -6,17 +6,26 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
-object ThemePage {
+object SettingsPage {
 
     fun build(a: MainActivity): View {
         val ui = a.ui
         val prefs = a.prefs
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("المظهر", "لون التطبيق، الوضع، والخط"))
+        root.addView(ui.pageTitle("الإعدادات", "المظهر، الخط، وعن التطبيق"))
 
         root.addView(
-            ui.group("ألوان التطبيق", "اضغط على أي ثيم يتطبق فوراً", true) { b ->
+            ui.group(Icons.DROP, "المظهر", "الثيم ووضع الشاشة", true) { b ->
+                ui.addChoices(
+                    b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),
+                    prefs.getInt(Keys.MODE, 0).coerceIn(0, 3)
+                ) { i ->
+                    Prefs.setInt(a, Keys.MODE, i)
+                    a.recreate()
+                }
+                b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, false), ui.lp(16))
                 val cur = prefs.getInt(Keys.THEME, 0)
                 var row: LinearLayout? = null
                 for (i in Themes.fams.indices) {
@@ -36,34 +45,44 @@ object ThemePage {
         )
 
         root.addView(
-            ui.group("وضع الشاشة", "فاتح، داكن، أو تلقائي مع الموبايل", true) { b ->
+            ui.group(Icons.TEXT, "الخط", "بيتحمّل من النت أول مرة", false) { b ->
+                val names = ArrayList<String>()
+                names.add("Tajawal")
+                names.add("Almarai")
+                names.add("Amiri")
+                names.add("Ruqaa")
+                names.add("النظام")
                 ui.addChoices(
-                    b, "الوضع", listOf("تلقائي", "فاتح", "داكن"),
-                    prefs.getInt(Keys.MODE, 0).coerceIn(0, 2)
-                ) { i ->
-                    Prefs.setInt(a, Keys.MODE, i)
-                    a.recreate()
-                }
-            }, ui.lp(12)
-        )
-
-        root.addView(
-            ui.group("الخط", "اختار خط من الموبايل لو حابب", false) { b ->
-                ui.addChoices(
-                    b, "نمط العناوين", listOf("نسخ مزخرف", "عصري عريض"),
-                    prefs.getInt(Keys.UI_FONT, 0).coerceIn(0, 1)
+                    b, "خط التطبيق", names,
+                    prefs.getInt(Keys.UI_FONT, 0).coerceIn(0, 4)
                 ) { i ->
                     Prefs.setInt(a, Keys.UI_FONT, i)
-                    a.recreate()
+                    if (i >= Fonts.pairs.size || Fonts.isReady(a, i)) {
+                        a.recreate()
+                    } else {
+                        Toast.makeText(a, "جاري تحميل الخط…", Toast.LENGTH_SHORT).show()
+                        Fonts.download(a, i) { ok ->
+                            a.runOnUiThread {
+                                if (ok) {
+                                    a.recreate()
+                                } else {
+                                    Toast.makeText(
+                                        a, "مقدرتش أحمّل الخط، اتأكد من النت",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
                 }
                 b.addView(
-                    ui.note("لو اخترت خط من الموبايل بيتطبق على كل التطبيق ويلغي النمط ده"),
-                    ui.lp(10)
+                    ui.note("لو اخترت ملف خط من موبايلك بيتطبق على كل التطبيق"),
+                    ui.lp(12)
                 )
-                val pick = ui.btn("اختيار ملف خط (TTF أو OTF)", 0)
+                val pick = ui.btn("اختيار ملف خط (TTF أو OTF)", 1)
                 pick.setOnClickListener { a.pickFile(102, "*/*") }
-                b.addView(pick, ui.lp(10, ui.dp(48)))
-                val reset = ui.btn("رجوع للخط الافتراضي", 1)
+                b.addView(pick, ui.lp(8, ui.dp(48)))
+                val reset = ui.btn("إلغاء الخط المخصص", 1)
                 reset.setOnClickListener {
                     Fonts.uiFile(a).delete()
                     a.recreate()
@@ -72,19 +91,64 @@ object ThemePage {
             }, ui.lp(12)
         )
 
+        root.addView(
+            ui.group(Icons.INFO, "عن التطبيق", null, true) { b ->
+                val ver = try {
+                    a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "1.0"
+                } catch (e: Exception) {
+                    "1.0"
+                }
+                b.addView(ui.tv("عداد الأذكار", 24f, ui.pal.text, true), ui.lp(4))
+                b.addView(ui.note("الإصدار " + ver), ui.lp(2))
+                b.addView(
+                    ui.tv(
+                        "دايرة عايمة تفضل فوق أي تطبيق وتعدّلك أذكارك بضغطة، مع تذكير صوتي بملفاتك أنت، وتخصيص كامل للشكل والسلوك والإخفاء التلقائي.",
+                        14.5f, ui.pal.text, false
+                    ),
+                    ui.lp(12)
+                )
+
+                val dev = LinearLayout(a)
+                dev.orientation = LinearLayout.VERTICAL
+                dev.background = ui.round(ui.withAlpha(ui.pal.accent, 30), 20)
+                dev.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+                dev.addView(ui.note("تصميم وتطوير"))
+                dev.addView(ui.tv("Mustafa Mahmoud", 24f, ui.pal.accent, true), ui.lp(2))
+                b.addView(dev, ui.lp(16))
+
+                val dua = LinearLayout(a)
+                dua.orientation = LinearLayout.HORIZONTAL
+                dua.gravity = Gravity.CENTER_VERTICAL
+                dua.background = ui.round(ui.pal.chip, 20)
+                dua.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
+                val heart = ui.ic(Icons.HEART, ui.pal.accent)
+                val hp = LinearLayout.LayoutParams(ui.dp(26), ui.dp(26))
+                hp.marginEnd = ui.dp(12)
+                dua.addView(heart, hp)
+                dua.addView(
+                    ui.tv(
+                        "المصمم يتمنى لكم الدعاء، فلا تنسوه من صالح دعائكم، وجزاكم الله خيراً",
+                        14.5f, ui.pal.text, false
+                    ),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                )
+                b.addView(dua, ui.lp(10))
+            }, ui.lp(12)
+        )
+
         return ui.scroll(root)
     }
 
     private fun themeCard(a: MainActivity, i: Int, selected: Boolean): View {
         val ui = a.ui
-        val pal = Themes.build(i, ui.dark)
+        val pal = Themes.build(i, ui.dark, ui.black)
 
         val card = LinearLayout(a)
         card.orientation = LinearLayout.VERTICAL
         card.gravity = Gravity.CENTER
         val bg = GradientDrawable()
         bg.setColor(pal.bg)
-        bg.cornerRadius = ui.dp(16).toFloat()
+        bg.cornerRadius = ui.dp(18).toFloat()
         bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
         card.background = bg
         card.setPadding(ui.dp(10), ui.dp(14), ui.dp(10), ui.dp(14))
@@ -94,32 +158,17 @@ object ThemePage {
         dot.gravity = Gravity.CENTER
         dot.setTextColor(pal.onAccent)
         dot.textSize = 18f
-        val dg = GradientDrawable()
+        val dg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(pal.accent, pal.accent2)
+        )
         dg.shape = GradientDrawable.OVAL
-        dg.setColor(pal.accent)
         dot.background = dg
         card.addView(dot, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
 
-        val name = ui.tv(Themes.fams[i].name, 16f, pal.text, true)
+        val name = ui.tv(Themes.fams[i].name, 15f, pal.text, true)
         name.gravity = Gravity.CENTER
         card.addView(name, ui.lp(8))
-
-        val strip = LinearLayout(a)
-        strip.orientation = LinearLayout.HORIZONTAL
-        strip.gravity = Gravity.CENTER
-        val cols = intArrayOf(pal.card, pal.gold, pal.preview)
-        for (k in cols.indices) {
-            val s = View(a)
-            val sg = GradientDrawable()
-            sg.shape = GradientDrawable.OVAL
-            sg.setColor(cols[k])
-            sg.setStroke(ui.dp(1), pal.line)
-            s.background = sg
-            val sp = LinearLayout.LayoutParams(ui.dp(14), ui.dp(14))
-            sp.setMargins(ui.dp(3), 0, ui.dp(3), 0)
-            strip.addView(s, sp)
-        }
-        card.addView(strip, ui.lp(8))
 
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {
