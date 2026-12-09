@@ -12,6 +12,7 @@ import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -22,40 +23,24 @@ class Ui(private val a: Activity) {
 
     private val p0 = Prefs.of(a)
     val d: Float = a.resources.displayMetrics.density
+    val black: Boolean = p0.getInt(Keys.MODE, 0) == 3
     val dark: Boolean = computeDark()
-    val pal: Pal = Themes.build(p0.getInt(Keys.THEME, 0), dark)
-    private val custom: Typeface? = Fonts.custom(a)
-    val headFace: Typeface = makeHead()
-    val bodyFace: Typeface = custom ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    val pal: Pal = Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
+    val bodyFace: Typeface = Fonts.body(a) ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    val headFace: Typeface = Fonts.head(a) ?: Typeface.create("sans-serif-black", Typeface.NORMAL)
+    private val boldFace: Typeface = Typeface.create(bodyFace, Typeface.BOLD)
 
     private fun computeDark(): Boolean {
         val mode = p0.getInt(Keys.MODE, 0)
         if (mode == 1) return false
-        if (mode == 2) return true
+        if (mode == 2 || mode == 3) return true
         val night = a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return night == Configuration.UI_MODE_NIGHT_YES
-    }
-
-    private fun makeHead(): Typeface {
-        val c = custom
-        if (c != null) return Typeface.create(c, Typeface.BOLD)
-        return if (p0.getInt(Keys.UI_FONT, 0) == 1) {
-            Typeface.create("sans-serif-black", Typeface.NORMAL)
-        } else {
-            Typeface.create(Typeface.SERIF, Typeface.BOLD)
-        }
     }
 
     fun dp(v: Int): Int = (v * d).toInt()
 
     fun c(hex: String): Int = Color.parseColor(hex)
-
-    fun darken(col: Int): Int {
-        val hsv = FloatArray(3)
-        Color.colorToHSV(col, hsv)
-        hsv[2] = hsv[2] * 0.65f
-        return Color.HSVToColor(hsv)
-    }
 
     fun withAlpha(col: Int, alpha: Int): Int =
         Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col))
@@ -87,6 +72,8 @@ class Ui(private val a: Activity) {
 
     fun note(text: String): TextView = tv(text, 12.5f, pal.sub, false)
 
+    fun ic(spec: String, color: Int): IconView = IconView(a, spec, color)
+
     fun lp(top: Int, h: Int = LinearLayout.LayoutParams.WRAP_CONTENT): LinearLayout.LayoutParams {
         val p = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, h)
         p.topMargin = dp(top)
@@ -96,7 +83,7 @@ class Ui(private val a: Activity) {
     fun pageRoot(): LinearLayout {
         val r = LinearLayout(a)
         r.orientation = LinearLayout.VERTICAL
-        r.setPadding(dp(16), dp(18), dp(16), dp(28))
+        r.setPadding(dp(16), dp(20), dp(16), dp(28))
         return r
     }
 
@@ -110,64 +97,76 @@ class Ui(private val a: Activity) {
     fun pageTitle(title: String, sub: String?): LinearLayout {
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(4), 0, dp(4), 0)
         box.addView(tv(title, 32f, pal.text, true))
         if (sub != null) box.addView(note(sub), lp(2))
         return box
     }
 
-    fun banner(title: String, sub: String): LinearLayout {
+    fun hero(title: String, sub: String): LinearLayout {
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
         val g = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(pal.accent, darken(pal.accent))
+            intArrayOf(pal.accent, pal.accent2)
         )
-        g.cornerRadius = dp(26).toFloat()
+        g.cornerRadius = dp(28).toFloat()
         box.background = g
-        box.setPadding(dp(20), dp(26), dp(20), dp(26))
-        val t = tv(title, 34f, pal.onAccent, true)
-        t.gravity = Gravity.CENTER
-        val s = tv(sub, 16f, if (dark) pal.onAccent else pal.gold, true)
-        s.gravity = Gravity.CENTER
-        box.addView(t)
-        box.addView(s, lp(8))
+        box.setPadding(dp(22), dp(24), dp(22), dp(24))
+        box.addView(tv(title, 32f, pal.onAccent, true))
+        box.addView(tv(sub, 15f, withAlpha(pal.onAccent, 220), false), lp(6))
         return box
     }
 
-    fun divider(): View {
-        val v = View(a)
-        v.setBackgroundColor(pal.line)
-        v.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
-        return v
+    fun card(): LinearLayout {
+        val l = LinearLayout(a)
+        l.orientation = LinearLayout.VERTICAL
+        l.background = round(pal.card, 24)
+        if (!dark) l.elevation = dp(2).toFloat()
+        l.setPadding(dp(16), dp(16), dp(16), dp(16))
+        return l
     }
 
     fun group(
+        iconSpec: String?,
         title: String,
         sub: String?,
         expanded: Boolean,
         build: (LinearLayout) -> Unit
     ): LinearLayout {
-        val card = LinearLayout(a)
-        card.orientation = LinearLayout.VERTICAL
-        card.background = round(pal.card, 20, pal.line)
+        val card = card()
+        card.setPadding(0, 0, 0, 0)
 
         val head = LinearLayout(a)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(18), dp(16), dp(18), dp(16))
+        head.setPadding(dp(16), dp(14), dp(16), dp(14))
+
+        if (iconSpec != null) {
+            val tile = FrameLayout(a)
+            tile.background = round(withAlpha(pal.accent, 38), 14)
+            tile.addView(
+                ic(iconSpec, pal.accent),
+                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+            )
+            val tp = LinearLayout.LayoutParams(dp(44), dp(44))
+            tp.marginEnd = dp(12)
+            head.addView(tile, tp)
+        }
 
         val titles = LinearLayout(a)
         titles.orientation = LinearLayout.VERTICAL
-        titles.addView(tv(title, 21f, pal.text, true))
+        titles.addView(tv(title, 19f, pal.text, true))
         if (sub != null) titles.addView(note(sub))
-
-        val arrow = tv(if (expanded) "▴" else "▾", 20f, pal.accent, false)
         head.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(arrow)
+
+        val arrow = ic(Icons.CHEVRON, pal.sub)
+        arrow.rotation = if (expanded) 180f else 0f
+        head.addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)))
 
         val body = LinearLayout(a)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(18), 0, dp(18), dp(16))
+        body.setPadding(dp(16), 0, dp(16), dp(16))
         build(body)
         body.visibility = if (expanded) View.VISIBLE else View.GONE
 
@@ -180,7 +179,7 @@ class Ui(private val a: Activity) {
             } else {
                 body.visibility = View.GONE
             }
-            arrow.text = if (open) "▴" else "▾"
+            arrow.animate().rotation(if (open) 180f else 0f).setDuration(200).start()
         }
         ripple(head)
 
@@ -233,7 +232,7 @@ class Ui(private val a: Activity) {
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(0, dp(10), 0, dp(10))
+        row.setPadding(0, dp(9), 0, dp(9))
 
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
@@ -254,7 +253,6 @@ class Ui(private val a: Activity) {
         row.addView(sw)
         row.setOnClickListener { sw.toggle() }
         box.addView(row)
-        box.addView(divider())
     }
 
     fun addChoices(
@@ -266,23 +264,24 @@ class Ui(private val a: Activity) {
     ) {
         box.addView(tv(title, 15.5f, pal.text, false), lp(14))
 
-        val row = LinearLayout(a)
-        row.orientation = LinearLayout.HORIZONTAL
+        val wrap = LinearLayout(a)
+        wrap.orientation = LinearLayout.HORIZONTAL
+        wrap.background = round(pal.chip, 16)
+        wrap.setPadding(dp(4), dp(4), dp(4), dp(4))
+
         val chips = ArrayList<TextView>()
         for (i in options.indices) {
             val ch = tv(options[i], 13.5f, pal.text, false)
             ch.gravity = Gravity.CENTER
-            ch.setPadding(dp(6), dp(11), dp(6), dp(11))
-            val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            p.setMargins(dp(3), 0, dp(3), 0)
-            row.addView(ch, p)
+            ch.setPadding(dp(4), dp(10), dp(4), dp(10))
+            wrap.addView(ch, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             chips.add(ch)
         }
 
         fun paint(sel: Int) {
             for (i in chips.indices) {
                 val on = i == sel
-                chips[i].background = round(if (on) pal.accent else pal.chip, 12)
+                chips[i].background = if (on) round(pal.accent, 12) else null
                 chips[i].setTextColor(if (on) pal.onAccent else pal.text)
             }
         }
@@ -294,27 +293,25 @@ class Ui(private val a: Activity) {
                 onPick(i)
             }
         }
-        box.addView(row, lp(8))
+        box.addView(wrap, lp(8))
     }
 
-    // kind: 0 = filled, 1 = outline, 2 = danger outline
+    // kind: 0 = filled, 1 = tonal, 2 = danger tonal
     fun btn(label: String, kind: Int): Button {
         val b = Button(a)
         b.text = label
         b.textSize = 15f
-        b.typeface = bodyFace
+        b.typeface = boldFace
         b.isAllCaps = false
         b.minimumHeight = dp(50)
         b.stateListAnimator = null
         if (kind == 0) {
             b.setTextColor(pal.onAccent)
-            b.background = round(pal.accent, 14)
+            b.background = round(pal.accent, 16)
         } else {
-            val col = if (kind == 2) c("#D6453A") else pal.accent
+            val col = if (kind == 2) c("#E0443A") else pal.accent
             b.setTextColor(col)
-            val g = round(pal.card, 14)
-            g.setStroke(dp(2), col)
-            b.background = g
+            b.background = round(withAlpha(col, 36), 16)
         }
         ripple(b)
         return b
