@@ -16,10 +16,10 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -27,7 +27,6 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.speech.tts.TextToSpeech
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -35,8 +34,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import java.io.FileInputStream
 import java.util.Calendar
-import java.util.Locale
 import kotlin.math.abs
 
 class OverlayService : Service() {
@@ -52,6 +52,8 @@ class OverlayService : Service() {
 
     private var probe: View? = null
     private var menuView: View? = null
+    private var targetView: TextView? = null
+    private var targetOver = false
 
     private var count = 0
     private var lastPkg: String? = null
@@ -60,8 +62,11 @@ class OverlayService : Service() {
     private var pendingTap: Runnable? = null
     private var idleRunnable: Runnable? = null
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var player: MediaPlayer? = null
+    private var remaining = 0
+    private var curSound = -1
+    private var rotIdx = 0
+    private var nextPlay: Runnable? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     private val loop = object : Runnable {
@@ -101,7 +106,6 @@ class OverlayService : Service() {
         count = prefs.getInt(Keys.COUNT, 0)
         startAsForeground()
         buildCircle()
-        initTts()
 
         val l = object : SharedPreferences.OnSharedPreferenceChangeListener {
             override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
@@ -243,6 +247,16 @@ class OverlayService : Service() {
                         if (moved) {
                             params.x = startX + dx
                             params.y = startY + dy
+                            if (prefs.getBoolean(Keys.DRAG_DISMISS, true)) {
+                                showTarget()
+                                val over = isOverTarget()
+                                setTargetOver(over)
+                                if (over) {
+                                    val tc = targetCenter()
+                                    params.x = tc[0] - params.width / 2
+                                    params.y = tc[1] - params.height / 2
+                                }
+                            }
                             if (attached) {
                                 try {
                                     wm.updateViewLayout(tv, params)
@@ -255,7 +269,13 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPress)
                     if (moved) {
-                        finishMove()
+                        val over = targetView != null && targetOver
+                        hideTarget()
+                        if (over) {
+                            dismissCircle(tv, startX, startY)
+                        } else {
+                            finishMove()
+                        }
                     } else if (!wasLong) {
                         onTap()
                     }
@@ -263,6 +283,7 @@ class OverlayService : Service() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
+                    hideTarget()
                 }
             }
             true
@@ -282,6 +303,7 @@ class OverlayService : Service() {
             scheduleIdle()
         } else if (!v && attached) {
             hideMenu()
+            hideTarget()
             try {
                 wm.removeView(tv)
             } catch (e: Exception) {
@@ -352,26 +374,24 @@ class OverlayService : Service() {
         prefs.edit().putInt(Keys.COUNT, count).apply()
     }
 
-    // ---------------------------------------------------- move / snap / fade
+    // ---------------------------------------------- move / snap / fade / drop
 
     @Suppress("DEPRECATION")
-    private fun screenWidth(): Int {
+    private fun screenSize(): IntArray {
         val dm = DisplayMetrics()
         wm.defaultDisplay.getRealMetrics(dm)
-        return dm.widthPixels
+        return intArrayOf(dm.widthPixels, dm.heightPixels)
     }
 
-    @Suppress("DEPRECATION")
     private fun isLandscape(): Boolean {
-        val dm = DisplayMetrics()
-        wm.defaultDisplay.getRealMetrics(dm)
-        return dm.widthPixels > dm.heightPixels
+        val s = screenSize()
+        return s[0] > s[1]
     }
 
     private fun finishMove() {
         val tv = circle ?: return
         if (prefs.getBoolean(Keys.SNAP, false)) {
-            val screenW = screenWidth()
+            val screenW = screenSize()[0]
             val w = params.width
             val toLeft = params.x + w / 2 < screenW / 2
             val peek = prefs.getBoolean(Keys.PEEK, false)
@@ -404,6 +424,93 @@ class OverlayService : Service() {
         }
     }
 
+    private fun targetCenter(): IntArray {
+        val d = resources.displayMetrics.density
+        val s = screenSize()
+        return intArrayOf(s[0] / 2, s[1] - (56 * d).toInt() - (32 * d).toInt())
+    }
+
+    private fun isOverTarget(): Boolean {
+        val d = resources.displayMetrics.density
+        val tc = targetCenter()
+        val cx = params.x + params.width / 2
+        val cy = params.y + params.height / 2
+        val dx = (cx - tc[0]).toDouble()
+        val dy = (cy - tc[1]).toDouble()
+        return Math.hypot(dx, dy) < 90.0 * d
+    }
+
+    private fun showTarget() {
+        if (targetView != null) return
+        val d = resources.displayMetrics.density
+        val t = TextView(this)
+        t.text = "✕"
+        t.gravity = Gravity.CENTER
+        t.textSize = 22f
+        t.setTextColor(Color.WHITE)
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.OVAL
+        g.setColor(Color.parseColor("#B3000000"))
+        t.background = g
+        val size = (64 * d).toInt()
+        val lp = WindowManager.LayoutParams(
+            size, size, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        lp.y = (56 * d).toInt()
+        t.alpha = 0f
+        try {
+            wm.addView(t, lp)
+            targetView = t
+            targetOver = false
+            t.animate().alpha(1f).setDuration(150).start()
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun setTargetOver(over: Boolean) {
+        val t = targetView ?: return
+        if (over == targetOver) return
+        targetOver = over
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.OVAL
+        g.setColor(Color.parseColor(if (over) "#E53935" else "#B3000000"))
+        t.background = g
+        t.animate().scaleX(if (over) 1.3f else 1f).scaleY(if (over) 1.3f else 1f)
+            .setDuration(120).start()
+        if (over) vibrate(25)
+    }
+
+    private fun hideTarget() {
+        val t = targetView ?: return
+        try {
+            wm.removeView(t)
+        } catch (e: Exception) {
+        }
+        targetView = null
+        targetOver = false
+    }
+
+    private fun dismissCircle(tv: TextView, sx: Int, sy: Int) {
+        tv.animate().scaleX(0.2f).scaleY(0.2f).alpha(0f).setDuration(160).withEndAction {
+            tv.scaleX = 1f
+            tv.scaleY = 1f
+            tv.alpha = prefs.getInt(Keys.ALPHA, 90) / 100f
+            params.x = sx
+            params.y = sy
+            if (prefs.getInt(Keys.DISMISS_ACT, 0) == 1) {
+                stopSelf()
+            } else {
+                prefs.edit().putBoolean(Keys.PAUSED, true).apply()
+                Toast.makeText(this, "اتخفت، ترجع من الإشعار", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
+
     private fun scheduleIdle() {
         val old = idleRunnable
         if (old != null) handler.removeCallbacks(old)
@@ -434,7 +541,7 @@ class OverlayService : Service() {
         box.orientation = LinearLayout.VERTICAL
         val bg = GradientDrawable()
         bg.setColor(Color.parseColor("#F2222826"))
-        bg.cornerRadius = 16 * d
+        bg.cornerRadius = 20 * d
         box.background = bg
         val pad = (8 * d).toInt()
         box.setPadding(pad, pad, pad, pad)
@@ -454,7 +561,7 @@ class OverlayService : Service() {
 
         item("تصفير العداد") { resetCount() }
         item("تراجع عدّة") { undo() }
-        item("اقرأ الذكر الآن") { speakNow() }
+        item("شغّل الصوت الآن") { playNow() }
         item("إخفاء مؤقت") { prefs.edit().putBoolean(Keys.PAUSED, true).apply() }
         item("فتح الإعدادات") {
             val i = Intent(this, MainActivity::class.java)
@@ -630,33 +737,80 @@ class OverlayService : Service() {
         return loc[1] <= 0
     }
 
-    // ------------------------------------------------------ spoken reminder
+    // ------------------------------------------------------- audio reminder
 
-    private fun initTts() {
-        tts = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val t = tts
-                if (t != null) {
-                    val r = t.setLanguage(Locale("ar"))
-                    if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        t.setLanguage(Locale.getDefault())
-                    }
-                    ttsReady = true
-                }
-            }
+    private fun pickSound(): Int {
+        val list = Sounds.list(this)
+        if (list.isEmpty()) return -1
+        if (prefs.getBoolean(Keys.SND_ROT, false)) {
+            val i = rotIdx % list.size
+            rotIdx++
+            return list[i].first
         }
+        val sel = prefs.getInt(Keys.SND_SEL, list[0].first)
+        for (s in list) {
+            if (s.first == sel) return sel
+        }
+        return list[0].first
     }
 
-    private fun doSpeak(text: String, times: Int) {
-        val t = tts ?: return
-        if (!ttsReady) return
-        t.setSpeechRate(prefs.getInt(Keys.R_RATE, 90) / 100f)
-        val b = Bundle()
-        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.getInt(Keys.R_VOL, 90) / 100f)
-        b.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
-        for (i in 0 until times) {
-            val q = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            t.speak(text, q, b, "zikr" + i)
+    private fun stopPlayer() {
+        val nx = nextPlay
+        if (nx != null) handler.removeCallbacks(nx)
+        nextPlay = null
+        val p = player
+        if (p != null) {
+            try {
+                p.stop()
+            } catch (e: Exception) {
+            }
+            p.release()
+        }
+        player = null
+        remaining = 0
+    }
+
+    private fun playSound(times: Int) {
+        stopPlayer()
+        val idx = pickSound()
+        if (idx < 0) return
+        curSound = idx
+        remaining = times
+        playOnce()
+    }
+
+    private fun playOnce() {
+        if (remaining <= 0 || curSound < 0) return
+        try {
+            val mp = MediaPlayer()
+            val fis = FileInputStream(Sounds.file(this, curSound))
+            mp.setDataSource(fis.fd)
+            fis.close()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            val v = prefs.getInt(Keys.R_VOL, 90) / 100f
+            mp.setVolume(v, v)
+            mp.setOnCompletionListener { m ->
+                m.release()
+                player = null
+                remaining--
+                if (remaining > 0) {
+                    val gap = prefs.getInt(Keys.R_GAP, 1) * 1000L
+                    val r = Runnable { playOnce() }
+                    nextPlay = r
+                    handler.postDelayed(r, gap)
+                }
+            }
+            mp.prepare()
+            mp.start()
+            player = mp
+        } catch (e: Exception) {
+            remaining = 0
+            player = null
         }
     }
 
@@ -669,9 +823,13 @@ class OverlayService : Service() {
         }
     }
 
-    private fun speakNow() {
-        val text = prefs.getString(Keys.R_TEXT, Cfg.DEFAULT_TEXT) ?: Cfg.DEFAULT_TEXT
-        doSpeak(text, prefs.getInt(Keys.R_REPEAT, 1))
+    private fun playNow() {
+        val times = prefs.getInt(Keys.R_REPEAT, 1)
+        if (prefs.getInt(Keys.R_MODE, 0) == 1 || Sounds.list(this).isEmpty()) {
+            playTone()
+        } else {
+            playSound(times)
+        }
     }
 
     private fun fireReminder() {
@@ -692,19 +850,10 @@ class OverlayService : Service() {
             if (!inside) return
         }
 
-        val text = prefs.getString(Keys.R_TEXT, Cfg.DEFAULT_TEXT) ?: Cfg.DEFAULT_TEXT
-        val times = prefs.getInt(Keys.R_REPEAT, 1)
-        val mode = prefs.getInt(Keys.R_MODE, 0)
-
-        if (mode == 1 || mode == 2) playTone()
-        if (mode == 0) {
-            doSpeak(text, times)
-        } else if (mode == 2) {
-            handler.postDelayed({ doSpeak(text, times) }, 1000)
-        }
+        playNow()
 
         if (prefs.getBoolean(Keys.R_AUTO, false)) {
-            count += times
+            count += prefs.getInt(Keys.R_REPEAT, 1)
             save()
             render()
         }
@@ -759,7 +908,9 @@ class OverlayService : Service() {
         if (ir != null) handler.removeCallbacks(ir)
         val pt = pendingTap
         if (pt != null) handler.removeCallbacks(pt)
+        stopPlayer()
         hideMenu()
+        hideTarget()
         val l = listener
         if (l != null) prefs.unregisterOnSharedPreferenceChangeListener(l)
         val tv = circle
@@ -778,11 +929,6 @@ class OverlayService : Service() {
             }
         }
         probe = null
-        val t = tts
-        if (t != null) {
-            t.stop()
-            t.shutdown()
-        }
         val wl = wakeLock
         if (wl != null && wl.isHeld) wl.release()
         wakeLock = null
