@@ -1,40 +1,246 @@
 package com.zikr.counter
 
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
+import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
-import android.os.Bundle
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
-import java.util.Locale
+import java.io.FileInputStream
 
-object DhikrPage {
+object SoundPage {
 
-    private var testTts: TextToSpeech? = null
+    private var player: MediaPlayer? = null
+    private var playingIdx = -1
+
+    private fun stopPreview() {
+        val p = player
+        if (p != null) {
+            try {
+                p.stop()
+            } catch (e: Exception) {
+            }
+            p.release()
+        }
+        player = null
+        playingIdx = -1
+    }
+
+    private fun currentIdx(a: MainActivity): Int {
+        val list = Sounds.list(a)
+        if (list.isEmpty()) return -1
+        val sel = a.prefs.getInt(Keys.SND_SEL, list[0].first)
+        for (s in list) {
+            if (s.first == sel) return sel
+        }
+        return list[0].first
+    }
+
+    private fun togglePreview(a: MainActivity, idx: Int) {
+        if (playingIdx == idx) {
+            stopPreview()
+            return
+        }
+        stopPreview()
+        try {
+            val mp = MediaPlayer()
+            val fis = FileInputStream(Sounds.file(a, idx))
+            mp.setDataSource(fis.fd)
+            fis.close()
+            val v = a.prefs.getInt(Keys.R_VOL, 90) / 100f
+            mp.setVolume(v, v)
+            mp.setOnCompletionListener { m ->
+                m.release()
+                player = null
+                playingIdx = -1
+            }
+            mp.prepare()
+            mp.start()
+            player = mp
+            playingIdx = idx
+        } catch (e: Exception) {
+            stopPreview()
+            Toast.makeText(a, "مقدرتش أشغل الملف ده", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun playTone(a: MainActivity) {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val r = RingtoneManager.getRingtone(a, uri)
+            if (r != null) r.play()
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun iconButton(a: MainActivity, spec: String, color: Int, onClick: () -> Unit): View {
+        val ui = a.ui
+        val box = FrameLayout(a)
+        box.background = ui.round(ui.withAlpha(color, 34), 12)
+        box.addView(ui.ic(spec, color), FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER))
+        box.setOnClickListener { onClick() }
+        ui.ripple(box)
+        return box
+    }
+
+    private fun soundRow(a: MainActivity, idx: Int, name: String, selected: Boolean): View {
+        val ui = a.ui
+        val row = LinearLayout(a)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.background = ui.round(
+            if (selected) ui.withAlpha(ui.pal.accent, 34) else ui.pal.chip, 16
+        )
+        row.setPadding(ui.dp(12), ui.dp(10), ui.dp(8), ui.dp(10))
+
+        val mark = FrameLayout(a)
+        val mg = GradientDrawable()
+        mg.shape = GradientDrawable.OVAL
+        if (selected) {
+            mg.setColor(ui.pal.accent)
+        } else {
+            mg.setStroke(ui.dp(2), ui.pal.sub)
+        }
+        mark.background = mg
+        if (selected) {
+            mark.addView(
+                ui.ic(Icons.CHECK, ui.pal.onAccent),
+                FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER)
+            )
+        }
+        row.addView(mark, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
+
+        val nm = ui.tv(name, 14.5f, ui.pal.text, false)
+        nm.maxLines = 2
+        val np = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        np.marginStart = ui.dp(12)
+        row.addView(nm, np)
+
+        val bp = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+        bp.marginStart = ui.dp(6)
+        row.addView(iconButton(a, Icons.PLAY, ui.pal.accent) { togglePreview(a, idx) }, bp)
+        val bp2 = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+        bp2.marginStart = ui.dp(6)
+        row.addView(
+            iconButton(a, Icons.TRASH, ui.c("#E0443A")) {
+                ui.dialog()
+                    .setTitle("حذف الصوت؟")
+                    .setMessage(name)
+                    .setPositiveButton("حذف") { _, _ ->
+                        stopPreview()
+                        Sounds.remove(a, idx)
+                        a.recreate()
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            }, bp2
+        )
+
+        row.setOnClickListener {
+            Prefs.setInt(a, Keys.SND_SEL, idx)
+            a.recreate()
+        }
+        return row
+    }
 
     fun build(a: MainActivity): View {
         val ui = a.ui
         val prefs = a.prefs
+        stopPreview()
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الذكر الصوتي", "بيقرأ الذكر كل فترة بصوت واضح"))
+        root.addView(ui.pageTitle("الذكر الصوتي", "ارفع ملف صوتي من مكتبتك وتحكم في تكراره"))
 
-        var dhikrBtn: Button? = null
+        root.addView(
+            ui.group(Icons.NOTE, "مكتبة الأصوات", "الملفات اللي ضفتها", true) { b ->
+                val sounds = Sounds.list(a)
+                val sel = currentIdx(a)
+                if (sounds.isEmpty()) {
+                    b.addView(
+                        ui.note("لسه مفيش أصوات. اضغط «إضافة ملف صوتي» واختار ملف من موبايلك (mp3 أو m4a أو wav)."),
+                        ui.lp(4)
+                    )
+                }
+                for (s in sounds) {
+                    b.addView(soundRow(a, s.first, s.second, s.first == sel), ui.lp(10))
+                }
+                val add = ui.btn("+  إضافة ملف صوتي", 0)
+                add.setOnClickListener { a.pickFile(101, "audio/*") }
+                b.addView(add, ui.lp(14, ui.dp(50)))
+                ui.addSwitch(
+                    b, "تبديل بين الأصوات", "كل مرة يشتغل صوت من المكتبة بالترتيب",
+                    prefs.getBoolean(Keys.SND_ROT, false)
+                ) { v -> Prefs.setBool(a, Keys.SND_ROT, v) }
+            }, ui.lp(14)
+        )
 
-        fun refreshBtn() {
-            val b = dhikrBtn
-            if (b != null) {
+        root.addView(
+            ui.group(Icons.WAVE, "التكرار والتشغيل", "كل قد إيه وكام مرة", true) { b ->
+                ui.addSwitch(
+                    b, "تشغيل التذكير الصوتي", null,
+                    prefs.getBoolean(Keys.R_ON, false)
+                ) { v -> Prefs.setBool(a, Keys.R_ON, v) }
+                ui.addSlider(
+                    b, "يتكرر كل", 59,
+                    (prefs.getInt(Keys.R_MIN, 5) - 1).coerceIn(0, 59),
+                    { p -> (1 + p).toString() + " دقيقة" }
+                ) { p -> Prefs.setInt(a, Keys.R_MIN, 1 + p) }
+                ui.addSlider(
+                    b, "عدد مرات تشغيل الصوت في كل مرة", 49,
+                    (prefs.getInt(Keys.R_REPEAT, 1) - 1).coerceIn(0, 49),
+                    { p -> (1 + p).toString() }
+                ) { p -> Prefs.setInt(a, Keys.R_REPEAT, 1 + p) }
+                ui.addSlider(
+                    b, "الفاصل بين كل مرة والتانية", 30,
+                    prefs.getInt(Keys.R_GAP, 1).coerceIn(0, 30),
+                    { p -> p.toString() + " ثانية" }
+                ) { p -> Prefs.setInt(a, Keys.R_GAP, p) }
+                ui.addSlider(
+                    b, "قوة الصوت", 90,
+                    (prefs.getInt(Keys.R_VOL, 90) - 10).coerceIn(0, 90),
+                    { p -> (10 + p).toString() + "%" }
+                ) { p -> Prefs.setInt(a, Keys.R_VOL, 10 + p) }
+                ui.addChoices(
+                    b, "نوع الصوت", listOf("ملف من المكتبة", "نغمة النظام"),
+                    prefs.getInt(Keys.R_MODE, 0).coerceIn(0, 1)
+                ) { i -> Prefs.setInt(a, Keys.R_MODE, i) }
+
+                val test = ui.btn("جرّب الصوت", 0)
+                test.setOnClickListener {
+                    if (prefs.getInt(Keys.R_MODE, 0) == 1) {
+                        playTone(a)
+                    } else {
+                        val idx = currentIdx(a)
+                        if (idx < 0) {
+                            Toast.makeText(a, "ضيف ملف صوتي الأول", Toast.LENGTH_SHORT).show()
+                        } else {
+                            togglePreview(a, idx)
+                        }
+                    }
+                }
+                b.addView(test, ui.lp(16, ui.dp(50)))
+            }, ui.lp(12)
+        )
+
+        var labelBtn: Button? = null
+
+        fun refreshLabel() {
+            val bt = labelBtn
+            if (bt != null) {
                 val lab = prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL) ?: Cfg.DEFAULT_LABEL
-                b.text = "الذكر: " + lab
+                bt.text = "الاسم: " + lab
             }
         }
 
         fun setDhikr(text: String, label: String) {
             prefs.edit().putString(Keys.R_TEXT, text).putString(Keys.LABEL, label).apply()
-            refreshBtn()
+            refreshLabel()
             a.refreshPreviews()
         }
 
@@ -43,23 +249,15 @@ object DhikrPage {
             box.orientation = LinearLayout.VERTICAL
             box.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4))
             val e1 = EditText(a)
-            e1.hint = "نص الذكر (اللي يتقال بالصوت)"
-            e1.setText(prefs.getString(Keys.R_TEXT, Cfg.DEFAULT_TEXT))
-            val e2 = EditText(a)
-            e2.hint = "اسم قصير يظهر على الدايرة"
-            e2.setText(prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL))
+            e1.hint = "اسم الذكر"
+            e1.setText(prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL))
             box.addView(e1)
-            box.addView(e2)
             ui.dialog()
                 .setTitle("ذكر مخصص")
                 .setView(box)
                 .setPositiveButton("حفظ") { _, _ ->
                     val t = e1.text.toString().trim()
-                    var l = e2.text.toString().trim()
-                    if (t.isNotEmpty()) {
-                        if (l.isEmpty()) l = t
-                        setDhikr(t, l)
-                    }
+                    if (t.isNotEmpty()) setDhikr(t, t)
                 }
                 .setNegativeButton("إلغاء", null)
                 .show()
@@ -68,7 +266,7 @@ object DhikrPage {
         fun pickDhikr() {
             val n = Cfg.dhikrs.size
             val names = Array(n + 1) { i ->
-                if (i < n) Cfg.dhikrs[i].second else "ذكر مخصص…"
+                if (i < n) Cfg.dhikrs[i].second else "اسم مخصص…"
             }
             ui.dialog()
                 .setTitle("اختار الذكر")
@@ -82,102 +280,22 @@ object DhikrPage {
                 .show()
         }
 
-        fun testSpeak() {
-            val text = prefs.getString(Keys.R_TEXT, Cfg.DEFAULT_TEXT) ?: Cfg.DEFAULT_TEXT
-            val old = testTts
-            if (old != null) {
-                old.stop()
-                old.shutdown()
-            }
-            testTts = TextToSpeech(a.applicationContext) { status ->
-                val t = testTts
-                if (status != TextToSpeech.SUCCESS || t == null) {
-                    Toast.makeText(a, "محرك النطق مش شغال على الموبايل", Toast.LENGTH_LONG).show()
-                } else {
-                    val r = t.setLanguage(Locale("ar"))
-                    if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        Toast.makeText(
-                            a,
-                            "صوت اللغة العربية مش متاح، نزّله من إعدادات محرك النطق",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        val bundle = Bundle()
-                        bundle.putFloat(
-                            TextToSpeech.Engine.KEY_PARAM_VOLUME,
-                            prefs.getInt(Keys.R_VOL, 90) / 100f
-                        )
-                        t.setSpeechRate(prefs.getInt(Keys.R_RATE, 90) / 100f)
-                        t.speak(text, TextToSpeech.QUEUE_FLUSH, bundle, "test")
-                    }
-                }
-            }
-        }
-
         root.addView(
-            ui.group("الذكر والتكرار", null, true) { b ->
-                ui.addSwitch(
-                    b, "تشغيل التذكير الصوتي", null,
-                    prefs.getBoolean(Keys.R_ON, false)
-                ) { v -> Prefs.setBool(a, Keys.R_ON, v) }
-
-                val dh = ui.btn("", 1)
-                dhikrBtn = dh
-                refreshBtn()
-                dh.setOnClickListener { pickDhikr() }
-                b.addView(dh, ui.lp(8, ui.dp(48)))
-
-                ui.addSlider(
-                    b, "يتكرر كل", 59,
-                    (prefs.getInt(Keys.R_MIN, 5) - 1).coerceIn(0, 59),
-                    { p -> (1 + p).toString() + " دقيقة" }
-                ) { p -> Prefs.setInt(a, Keys.R_MIN, 1 + p) }
-                ui.addSlider(
-                    b, "عدد مرات القراءة في كل مرة", 9,
-                    (prefs.getInt(Keys.R_REPEAT, 1) - 1).coerceIn(0, 9),
-                    { p -> (1 + p).toString() }
-                ) { p -> Prefs.setInt(a, Keys.R_REPEAT, 1 + p) }
-            }, ui.lp(14)
-        )
-
-        root.addView(
-            ui.group("الصوت", null, false) { b ->
-                ui.addChoices(
-                    b, "نوع الصوت", listOf("قراءة بصوت", "نغمة", "الاتنين"),
-                    prefs.getInt(Keys.R_MODE, 0).coerceIn(0, 2)
-                ) { i -> Prefs.setInt(a, Keys.R_MODE, i) }
-                ui.addSlider(
-                    b, "قوة الصوت", 90,
-                    (prefs.getInt(Keys.R_VOL, 90) - 10).coerceIn(0, 90),
-                    { p -> (10 + p).toString() + "%" }
-                ) { p -> Prefs.setInt(a, Keys.R_VOL, 10 + p) }
-                ui.addSlider(
-                    b, "سرعة القراءة", 100,
-                    (prefs.getInt(Keys.R_RATE, 90) - 50).coerceIn(0, 100),
-                    { p -> (50 + p).toString() + "%" }
-                ) { p -> Prefs.setInt(a, Keys.R_RATE, 50 + p) }
-
-                val test = ui.btn("جرّب الصوت الآن", 0)
-                test.setOnClickListener { testSpeak() }
-                b.addView(test, ui.lp(16, ui.dp(48)))
-
-                val ttsSet = ui.btn("إعدادات محرك النطق", 1)
-                ttsSet.setOnClickListener {
-                    try {
-                        a.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-                    } catch (e: Exception) {
-                        try {
-                            a.startActivity(Intent(Settings.ACTION_SETTINGS))
-                        } catch (x: Exception) {
-                        }
-                    }
-                }
-                b.addView(ttsSet, ui.lp(8, ui.dp(48)))
+            ui.group(Icons.TEXT, "الذكر على الدايرة", "الاسم اللي يظهر تحت الرقم", false) { b ->
+                val lb = ui.btn("", 1)
+                labelBtn = lb
+                refreshLabel()
+                lb.setOnClickListener { pickDhikr() }
+                b.addView(lb, ui.lp(6, ui.dp(48)))
+                b.addView(
+                    ui.note("لإظهاره على الدايرة فعّل «اسم الذكر تحت الرقم» من صفحة الدايرة"),
+                    ui.lp(8)
+                )
             }, ui.lp(12)
         )
 
         root.addView(
-            ui.group("التشغيل في الخلفية", null, false) { b ->
+            ui.group(Icons.MOVE, "التشغيل في الخلفية", "الشاشة المقفولة والساعات", false) { b ->
                 ui.addSwitch(
                     b, "يشتغل والشاشة مقفولة", "بيستهلك بطارية أكتر شوية",
                     prefs.getBoolean(Keys.R_SCREEN, false)
@@ -187,7 +305,7 @@ object DhikrPage {
                     prefs.getBoolean(Keys.R_QUIET, true)
                 ) { v -> Prefs.setBool(a, Keys.R_QUIET, v) }
                 ui.addSwitch(
-                    b, "يزوّد العداد تلقائياً", "كل قراءة بتتحسب على العداد",
+                    b, "يزوّد العداد تلقائياً", "كل مرة صوت بتتحسب على العداد",
                     prefs.getBoolean(Keys.R_AUTO, false)
                 ) { v -> Prefs.setBool(a, Keys.R_AUTO, v) }
                 ui.addSwitch(
