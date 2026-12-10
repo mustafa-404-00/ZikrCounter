@@ -136,6 +136,8 @@ object SettingsPage {
             }, ui.lp(12)
         )
 
+        ExtraSettings.addTo(a, root)
+
         return ui.scroll(root)
     }
 
