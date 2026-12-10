@@ -42,6 +42,10 @@ import kotlin.math.abs
 
 class OverlayService : Service() {
 
+    companion object {
+        var instance: OverlayService? = null
+    }
+
     private lateinit var wm: WindowManager
     private lateinit var prefs: SharedPreferences
     private val handler = Handler(Looper.getMainLooper())
@@ -97,6 +101,16 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    fun isCircleVisible(): Boolean = attached
+
+    fun countFromKey() {
+        handler.post { addOne() }
+    }
+
+    fun undoFromKey() {
+        handler.post { undo() }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == "TOGGLE") {
@@ -110,6 +124,7 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = getSharedPreferences(Prefs.FILE, MODE_PRIVATE)
         count = prefs.getInt(Keys.COUNT, 0)
@@ -185,6 +200,7 @@ class OverlayService : Service() {
     private fun render() {
         val tv = circle
         if (tv != null) Fx.render(tv, count, prefs)
+        WidgetProvider.refresh(applicationContext)
     }
 
     private fun buildCircle() {
@@ -192,7 +208,7 @@ class OverlayService : Service() {
 
         val tv = TextView(this)
         tv.gravity = Gravity.CENTER
-        Fx.style(tv, prefs, d)
+        Fx2.style(tv, prefs, d)
         Fx.render(tv, count, prefs)
 
         params = WindowManager.LayoutParams(
@@ -326,7 +342,7 @@ class OverlayService : Service() {
         val d = resources.displayMetrics.density
         params.width = Cfg.widthPx(prefs, d)
         params.height = Cfg.heightPx(prefs, d)
-        Fx.style(tv, prefs, d)
+        Fx2.style(tv, prefs, d)
         Fx.render(tv, count, prefs)
         if (attached) {
             try {
@@ -980,6 +996,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        instance = null
         handler.removeCallbacks(loop)
         handler.removeCallbacks(reminder)
         val ir = idleRunnable
