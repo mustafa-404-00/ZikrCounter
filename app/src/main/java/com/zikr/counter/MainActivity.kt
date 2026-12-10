@@ -35,8 +35,8 @@ class MainActivity : Activity() {
     var usageText: TextView? = null
     private var current = 0
 
-    private val tabs = arrayOf("الرئيسية", "الدايرة", "الذكر", "الإعدادات")
-    private val tabIcons = arrayOf(Icons.HOME, Icons.TARGET, Icons.WAVE, Icons.GEAR)
+    private val tabs = arrayOf("الرئيسية", "الدايرة", "الأهداف", "الذكر", "الإعدادات")
+    private val tabIcons = arrayOf(Icons.HOME, Icons.TARGET, Icons.CHECK, Icons.WAVE, Icons.GEAR)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +58,7 @@ class MainActivity : Activity() {
             return
         }
         try {
+            Counters.ensure(this)
             ensureFont()
             ui = Ui(this)
             buildShell(savedInstanceState?.getInt("page", 0) ?: 0)
@@ -158,7 +159,7 @@ class MainActivity : Activity() {
         nav.orientation = LinearLayout.HORIZONTAL
         nav.setBackgroundColor(pal.card)
         nav.elevation = ui.dp(8).toFloat()
-        nav.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
+        nav.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8))
 
         for (i in tabs.indices) {
             val item = LinearLayout(this)
@@ -168,11 +169,11 @@ class MainActivity : Activity() {
             val wrap = FrameLayout(this)
             val pill = View(this)
             val iv = ui.ic(tabIcons[i], pal.sub)
-            wrap.addView(pill, FrameLayout.LayoutParams(ui.dp(60), ui.dp(32), Gravity.CENTER))
+            wrap.addView(pill, FrameLayout.LayoutParams(ui.dp(54), ui.dp(32), Gravity.CENTER))
             wrap.addView(iv, FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
-            item.addView(wrap, LinearLayout.LayoutParams(ui.dp(60), ui.dp(32)))
+            item.addView(wrap, LinearLayout.LayoutParams(ui.dp(54), ui.dp(32)))
 
-            val lb = ui.tv(tabs[i], 11.5f, pal.sub, false)
+            val lb = ui.tv(tabs[i], 11f, pal.sub, false)
             lb.gravity = Gravity.CENTER
             item.addView(lb, ui.lp(3))
 
@@ -207,11 +208,12 @@ class MainActivity : Activity() {
 
     private fun pageView(i: Int): View {
         val cached = cache[i]
-        if (cached != null && i != 0) return cached
+        if (cached != null && i != 0 && i != 2) return cached
         val v: View = when (i) {
             0 -> HomePage.build(this)
             1 -> CirclePage.build(this)
-            2 -> SoundPage.build(this)
+            2 -> GoalsPage.build(this)
+            3 -> SoundPage.build(this)
             else -> SettingsPage.build(this)
         }
         cache[i] = v
@@ -249,8 +251,8 @@ class MainActivity : Activity() {
                 lp.height = Cfg.heightPx(prefs, ui.d)
                 tv.layoutParams = lp
             }
-            Cfg.render(tv, prefs.getInt(Keys.COUNT, 0), prefs)
-            Cfg.style(tv, prefs, ui.d)
+            Fx.style(tv, prefs, ui.d)
+            Fx.render(tv, prefs.getInt(Keys.COUNT, 0), prefs)
         }
     }
 
@@ -288,6 +290,18 @@ class MainActivity : Activity() {
         startActivityForResult(i, code)
     }
 
+    fun exportBackup() {
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        i.addCategory(Intent.CATEGORY_OPENABLE)
+        i.type = "application/json"
+        i.putExtra(Intent.EXTRA_TITLE, "zikr-backup.json")
+        startActivityForResult(i, 103)
+    }
+
+    fun importBackup() {
+        pickFile(104, "*/*")
+    }
+
     private fun copyUri(uri: Uri, dest: File): Boolean {
         return try {
             val ins = contentResolver.openInputStream(uri)
@@ -321,6 +335,35 @@ class MainActivity : Activity() {
             val msg = if (ok) "تمت إضافة الصوت" else "مقدرتش أضيف الملف"
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             if (ok) recreate()
+        } else if (requestCode == 103) {
+            val ok = try {
+                val os = contentResolver.openOutputStream(uri)
+                if (os == null) {
+                    false
+                } else {
+                    os.write(Backup.toJson(this).toByteArray())
+                    os.close()
+                    true
+                }
+            } catch (e: Exception) {
+                false
+            }
+            Toast.makeText(
+                this, if (ok) "تم حفظ النسخة" else "مقدرتش أحفظ النسخة", Toast.LENGTH_SHORT
+            ).show()
+        } else if (requestCode == 104) {
+            val text = try {
+                val ins = contentResolver.openInputStream(uri)
+                if (ins == null) null else ins.bufferedReader().use { it.readText() }
+            } catch (e: Exception) {
+                null
+            }
+            if (text != null && Backup.restore(this, text)) {
+                Toast.makeText(this, "تم الاسترجاع", Toast.LENGTH_SHORT).show()
+                recreate()
+            } else {
+                Toast.makeText(this, "الملف مش نسخة صالحة", Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
