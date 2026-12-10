@@ -211,7 +211,14 @@ class MainActivity : Activity() {
         if (cached != null && i != 0 && i != 2) return cached
         val v: View = when (i) {
             0 -> HomePage.build(this)
-            1 -> CirclePage.build(this)
+            1 -> {
+                val sv = CirclePage.build(this)
+                if (sv is ViewGroup) {
+                    val r = sv.getChildAt(0)
+                    if (r is LinearLayout) ExtraCircle.addTo(this, r)
+                }
+                sv
+            }
             2 -> GoalsPage.build(this)
             3 -> SoundPage.build(this)
             else -> SettingsPage.build(this)
@@ -251,9 +258,10 @@ class MainActivity : Activity() {
                 lp.height = Cfg.heightPx(prefs, ui.d)
                 tv.layoutParams = lp
             }
-            Fx.style(tv, prefs, ui.d)
+            Fx2.style(tv, prefs, ui.d)
             Fx.render(tv, prefs.getInt(Keys.COUNT, 0), prefs)
         }
+        WidgetProvider.refresh(this)
     }
 
     fun startOverlay() {
@@ -363,6 +371,14 @@ class MainActivity : Activity() {
                 recreate()
             } else {
                 Toast.makeText(this, "الملف مش نسخة صالحة", Toast.LENGTH_LONG).show()
+            }
+        } else if (requestCode == 105) {
+            if (ImageBg.save(this, uri)) {
+                Prefs.setBool(this, K3.BG_IMG, true)
+                Toast.makeText(this, "تم تطبيق الصورة", Toast.LENGTH_SHORT).show()
+                recreate()
+            } else {
+                Toast.makeText(this, "مقدرتش أقرأ الصورة", Toast.LENGTH_LONG).show()
             }
         }
     }
