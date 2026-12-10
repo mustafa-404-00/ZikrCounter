@@ -30,6 +30,7 @@ import android.os.VibratorManager
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.SoundEffectConstants
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -68,6 +69,14 @@ class OverlayService : Service() {
     private var rotIdx = 0
     private var nextPlay: Runnable? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    private val goalMsgs = arrayOf(
+        "ما شاء الله! وصلت لهدفك، تقبّل الله منك",
+        "ثبّتك الله، كمّل على خير",
+        "أحسنت، الله يكتب لك الأجر",
+        "جزاك الله خيراً، استمر",
+        "بارك الله فيك، خطوة جميلة"
+    )
 
     private val loop = object : Runnable {
         override fun run() {
@@ -175,7 +184,7 @@ class OverlayService : Service() {
 
     private fun render() {
         val tv = circle
-        if (tv != null) Cfg.render(tv, count, prefs)
+        if (tv != null) Fx.render(tv, count, prefs)
     }
 
     private fun buildCircle() {
@@ -183,8 +192,8 @@ class OverlayService : Service() {
 
         val tv = TextView(this)
         tv.gravity = Gravity.CENTER
-        Cfg.render(tv, count, prefs)
-        Cfg.style(tv, prefs, d)
+        Fx.style(tv, prefs, d)
+        Fx.render(tv, count, prefs)
 
         params = WindowManager.LayoutParams(
             Cfg.widthPx(prefs, d), Cfg.heightPx(prefs, d), overlayType(),
@@ -317,8 +326,8 @@ class OverlayService : Service() {
         val d = resources.displayMetrics.density
         params.width = Cfg.widthPx(prefs, d)
         params.height = Cfg.heightPx(prefs, d)
-        Cfg.style(tv, prefs, d)
-        Cfg.render(tv, count, prefs)
+        Fx.style(tv, prefs, d)
+        Fx.render(tv, count, prefs)
         if (attached) {
             try {
                 wm.updateViewLayout(tv, params)
@@ -351,23 +360,79 @@ class OverlayService : Service() {
     }
 
     private fun addOne() {
-        count++
-        save()
-        render()
-        vibrate(30)
+        val ms = prefs.getInt(K2.VIB_MS, 30)
+        if (ms > 0) vibrate(ms.toLong())
+        if (prefs.getBoolean(K2.TAP_SOUND, false)) {
+            circle?.playSoundEffect(SoundEffectConstants.CLICK)
+        }
+        bump(1)
     }
 
     private fun undo() {
-        if (count > 0) count--
-        save()
-        render()
-        vibrate(60)
+        if (count > 0) {
+            vibrate(60)
+            bump(-1)
+        }
     }
 
     private fun resetCount() {
         count = 0
         save()
         render()
+    }
+
+    private fun bump(n: Int) {
+        val before = count
+        count = maxOf(0, count + n)
+        val delta = count - before
+        if (delta == 0) return
+        save()
+        render()
+        Stats.add(this, delta)
+        if (delta > 0) afterAdd(before, delta)
+    }
+
+    private fun afterAdd(before: Int, delta: Int) {
+        val goal = prefs.getInt(K2.GOAL, 0)
+        if (goal > 0 && count / goal > before / goal) goalReached()
+
+        val min = prefs.getInt(K2.DAILY_MIN, 33)
+        if (prefs.getBoolean(K2.STREAK_ON, true) && min > 0) {
+            val today = Stats.today(this)
+            if (today >= min && today - delta < min) dailyReached(min)
+        }
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
+    }
+
+    private fun goalReached() {
+        prefs.edit().putInt(K2.ROUNDS, prefs.getInt(K2.ROUNDS, 0) + 1).apply()
+        vibratePattern(longArrayOf(0, 120, 80, 120, 80, 260))
+        val tv = circle
+        if (tv != null) {
+            tv.animate().scaleX(1.25f).scaleY(1.25f).setDuration(160).withEndAction {
+                tv.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+            }.start()
+        }
+        if (prefs.getBoolean(K2.GOAL_TONE, false)) playTone()
+        if (prefs.getBoolean(K2.ENC_ON, true)) {
+            toast(goalMsgs[(System.currentTimeMillis() % goalMsgs.size).toInt()])
+        }
+        if (prefs.getBoolean(K2.GOAL_RESET, false)) {
+            handler.postDelayed({ resetCount() }, 700)
+        }
+    }
+
+    private fun dailyReached(min: Int) {
+        val st = Stats.streak(this, min)
+        var msg = "🔥 كمّلت وردك النهارده! سلسلتك " + st + " يوم"
+        if (st == 3 || st == 7 || st == 14 || st == 30 || st == 60 || st == 100) {
+            msg = "ما شاء الله! " + st + " يوم متواصلين، ثبّتك الله"
+        }
+        if (prefs.getBoolean(K2.ENC_ON, true)) toast(msg)
+        vibratePattern(longArrayOf(0, 80, 60, 80))
     }
 
     private fun save() {
@@ -853,9 +918,7 @@ class OverlayService : Service() {
         playNow()
 
         if (prefs.getBoolean(Keys.R_AUTO, false)) {
-            count += prefs.getInt(Keys.R_REPEAT, 1)
-            save()
-            render()
+            bump(prefs.getInt(Keys.R_REPEAT, 1))
         }
     }
 
@@ -897,6 +960,21 @@ class OverlayService : Service() {
                 v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
                 v.vibrate(ms)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibratePattern(p: LongArray) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val vm = getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator.vibrate(VibrationEffect.createWaveform(p, -1))
+        } else {
+            val v = getSystemService(VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(VibrationEffect.createWaveform(p, -1))
+            } else {
+                v.vibrate(p, -1)
             }
         }
     }
