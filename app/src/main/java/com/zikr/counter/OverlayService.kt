@@ -15,9 +15,8 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
@@ -36,8 +35,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import java.io.FileInputStream
-import java.util.Calendar
 import kotlin.math.abs
 
 class OverlayService : Service() {
@@ -53,7 +50,6 @@ class OverlayService : Service() {
     private var circle: TextView? = null
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
-    private var appHidden = false
 
     private var probe: View? = null
     private var menuView: View? = null
@@ -67,35 +63,18 @@ class OverlayService : Service() {
     private var pendingTap: Runnable? = null
     private var idleRunnable: Runnable? = null
 
-    private var player: MediaPlayer? = null
-    private var remaining = 0
-    private var curSound = -1
-    private var rotIdx = 0
-    private var nextPlay: Runnable? = null
-    private var wakeLock: PowerManager.WakeLock? = null
-
     private val goalMsgs = arrayOf(
-        "ما شاء الله! وصلت لهدفك، تقبّل الله منك",
-        "ثبّتك الله، كمّل على خير",
-        "أحسنت، الله يكتب لك الأجر",
+        "تقبّل الله منك، كمّل على خير",
+        "ثبّتك الله، خطوة جميلة",
+        "الله يكتب لك الأجر، أحسنت",
         "جزاك الله خيراً، استمر",
-        "بارك الله فيك، خطوة جميلة"
+        "بارك الله فيك، همّة عالية"
     )
 
     private val loop = object : Runnable {
         override fun run() {
             evaluate()
             handler.postDelayed(this, 1000)
-        }
-    }
-
-    private val reminder = object : Runnable {
-        override fun run() {
-            try {
-                fireReminder()
-            } catch (e: Exception) {
-            }
-            scheduleReminder()
         }
     }
 
@@ -109,6 +88,13 @@ class OverlayService : Service() {
 
     fun undoFromKey() {
         handler.post { undo() }
+    }
+
+    fun celebrate(flags: Int) {
+        handler.post {
+            if ((flags and Counting.GOAL) != 0) goalReached()
+            if ((flags and Counting.DAILY) != 0) dailyReached()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -139,10 +125,6 @@ class OverlayService : Service() {
                 } else {
                     applySettings()
                     evaluate()
-                    if (key != null && key.startsWith("r_")) {
-                        scheduleReminder()
-                        manageWakeLock()
-                    }
                 }
             }
         }
@@ -150,8 +132,6 @@ class OverlayService : Service() {
         prefs.registerOnSharedPreferenceChangeListener(l)
 
         handler.post(loop)
-        scheduleReminder()
-        manageWakeLock()
     }
 
     @Suppress("DEPRECATION")
@@ -177,7 +157,7 @@ class OverlayService : Service() {
             this, 3, Intent(this, MainActivity::class.java), pf
         )
         val n = builder
-            .setContentTitle("عداد الأذكار شغال")
+            .setContentTitle("الدايرة شغّالة")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(open)
             .addAction(android.R.drawable.ic_menu_view, "إخفاء / إظهار", toggle)
@@ -200,7 +180,6 @@ class OverlayService : Service() {
     private fun render() {
         val tv = circle
         if (tv != null) Fx.render(tv, count, prefs)
-        WidgetProvider.refresh(applicationContext)
     }
 
     private fun buildCircle() {
@@ -392,35 +371,75 @@ class OverlayService : Service() {
     }
 
     private fun resetCount() {
+        prefs.edit().putInt(Keys.COUNT, 0).apply()
         count = 0
-        save()
         render()
     }
 
     private fun bump(n: Int) {
-        val before = count
-        count = maxOf(0, count + n)
-        val delta = count - before
-        if (delta == 0) return
-        save()
+        val flags = Counting.bump(this, n)
+        count = prefs.getInt(Keys.COUNT, 0)
         render()
-        Stats.add(this, delta)
-        if (delta > 0) afterAdd(before, delta)
+        if ((flags and Counting.GOAL) != 0) goalReached()
+        if ((flags and Counting.DAILY) != 0) dailyReached()
     }
 
-    private fun afterAdd(before: Int, delta: Int) {
-        val goal = prefs.getInt(K2.GOAL, 0)
-        if (goal > 0 && count / goal > before / goal) goalReached()
-
-        val min = prefs.getInt(K2.DAILY_MIN, 33)
-        if (prefs.getBoolean(K2.STREAK_ON, true) && min > 0) {
-            val today = Stats.today(this)
-            if (today >= min && today - delta < min) dailyReached(min)
+    private fun showBanner(title: String, sub: String, warm: Boolean) {
+        val d = resources.displayMetrics.density
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER_HORIZONTAL
+        val cols = if (warm) {
+            intArrayOf(Color.parseColor("#F59E0B"), Color.parseColor("#EA580C"))
+        } else {
+            intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#0F766E"))
         }
-    }
+        val g = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, cols)
+        g.cornerRadius = 24 * d
+        box.background = g
+        box.setPadding((24 * d).toInt(), (14 * d).toInt(), (24 * d).toInt(), (14 * d).toInt())
 
-    private fun toast(msg: String) {
-        Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
+        val t = TextView(this)
+        t.text = title
+        t.textSize = 19f
+        t.setTextColor(Color.WHITE)
+        t.setTypeface(Typeface.DEFAULT_BOLD)
+        t.gravity = Gravity.CENTER
+        val s = TextView(this)
+        s.text = sub
+        s.textSize = 13f
+        s.setTextColor(Color.argb(235, 255, 255, 255))
+        s.gravity = Gravity.CENTER
+        box.addView(t)
+        box.addView(s)
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        lp.y = (64 * d).toInt()
+        try {
+            box.alpha = 0f
+            box.translationY = -40f * d
+            wm.addView(box, lp)
+            box.animate().alpha(1f).translationY(0f).setDuration(260).start()
+            handler.postDelayed({
+                box.animate().alpha(0f).translationY(-30f * d).setDuration(260).withEndAction {
+                    try {
+                        wm.removeView(box)
+                    } catch (e: Exception) {
+                    }
+                }.start()
+            }, 3200)
+        } catch (e: Exception) {
+            Toast.makeText(applicationContext, title, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun goalReached() {
@@ -434,25 +453,30 @@ class OverlayService : Service() {
         }
         if (prefs.getBoolean(K2.GOAL_TONE, false)) playTone()
         if (prefs.getBoolean(K2.ENC_ON, true)) {
-            toast(goalMsgs[(System.currentTimeMillis() % goalMsgs.size).toInt()])
+            showBanner(
+                "🎉 ما شاء الله! وصلت لهدفك",
+                goalMsgs[(System.currentTimeMillis() % goalMsgs.size).toInt()],
+                false
+            )
         }
         if (prefs.getBoolean(K2.GOAL_RESET, false)) {
             handler.postDelayed({ resetCount() }, 700)
         }
     }
 
-    private fun dailyReached(min: Int) {
-        val st = Stats.streak(this, min)
-        var msg = "🔥 كمّلت وردك النهارده! سلسلتك " + st + " يوم"
-        if (st == 3 || st == 7 || st == 14 || st == 30 || st == 60 || st == 100) {
-            msg = "ما شاء الله! " + st + " يوم متواصلين، ثبّتك الله"
+    private fun dailyReached() {
+        val st = Stats.streak(this, prefs.getInt(K2.DAILY_MIN, 33))
+        var sub = "لا تقطع السلسلة، ثبّتك الله"
+        if (st == 1) sub = "بداية موفقة، كمّل بكرة"
+        if (st == 3) sub = "٣ أيام! العادة بتتكوّن"
+        if (st == 7) sub = "أسبوع كامل، ما شاء الله"
+        if (st == 14) sub = "أسبوعين من الالتزام"
+        if (st == 30) sub = "شهر كامل! ثبّتك الله"
+        if (st >= 60) sub = "التزام الأبطال، بارك الله فيك"
+        if (prefs.getBoolean(K2.ENC_ON, true)) {
+            showBanner("🔥 " + st + " يوم متواصل", sub, true)
         }
-        if (prefs.getBoolean(K2.ENC_ON, true)) toast(msg)
         vibratePattern(longArrayOf(0, 80, 60, 80))
-    }
-
-    private fun save() {
-        prefs.edit().putInt(Keys.COUNT, count).apply()
     }
 
     // ---------------------------------------------- move / snap / fade / drop
@@ -614,6 +638,19 @@ class OverlayService : Service() {
 
     // ------------------------------------------------------------------ menu
 
+    private fun playReminderNow() {
+        if (!prefs.getBoolean(Keys.R_ON, false)) {
+            Toast.makeText(this, "فعّل التذكير الصوتي الأول من صفحة الذكر", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val i = Intent(this, ReminderService::class.java)
+            i.action = "PLAY"
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (e: Exception) {
+        }
+    }
+
     private fun showMenu() {
         if (menuView != null) return
         val d = resources.displayMetrics.density
@@ -642,7 +679,7 @@ class OverlayService : Service() {
 
         item("تصفير العداد") { resetCount() }
         item("تراجع عدّة") { undo() }
-        item("شغّل الصوت الآن") { playNow() }
+        item("شغّل الذكر الآن") { playReminderNow() }
         item("إخفاء مؤقت") { prefs.edit().putBoolean(Keys.PAUSED, true).apply() }
         item("فتح الإعدادات") {
             val i = Intent(this, MainActivity::class.java)
@@ -696,7 +733,6 @@ class OverlayService : Service() {
     }
 
     private fun computeHide(): Boolean {
-        appHidden = false
         if (prefs.getBoolean(Keys.PAUSED, false)) return true
 
         val pm = getSystemService(POWER_SERVICE) as PowerManager
@@ -707,36 +743,21 @@ class OverlayService : Service() {
             if (km.isKeyguardLocked) return true
         }
 
-        if (prefs.getBoolean(Keys.HIDE_LAND, false) && isLandscape()) {
-            appHidden = true
-            return true
-        }
+        if (prefs.getBoolean(Keys.HIDE_LAND, false) && isLandscape()) return true
 
         val pkg = foregroundPackage()
         if (pkg != null && pkg != packageName) {
             if (prefs.getBoolean(Keys.SHOW_ONLY, false)) {
                 val allowed = prefs.getStringSet(Keys.SHOW_APPS, null)
-                if (allowed == null || !allowed.contains(pkg)) {
-                    appHidden = true
-                    return true
-                }
+                if (allowed == null || !allowed.contains(pkg)) return true
             } else {
                 val hidden = prefs.getStringSet(Keys.HIDE_APPS, null)
-                if (hidden != null && hidden.contains(pkg)) {
-                    appHidden = true
-                    return true
-                }
+                if (hidden != null && hidden.contains(pkg)) return true
             }
-            if (prefs.getBoolean(Keys.HIDE_GAMES, true) && isGame(pkg)) {
-                appHidden = true
-                return true
-            }
+            if (prefs.getBoolean(Keys.HIDE_GAMES, true) && isGame(pkg)) return true
         }
 
-        if (prefs.getBoolean(Keys.HIDE_FULL, false) && isFullscreen()) {
-            appHidden = true
-            return true
-        }
+        if (prefs.getBoolean(Keys.HIDE_FULL, false) && isFullscreen()) return true
         return false
     }
 
@@ -818,82 +839,7 @@ class OverlayService : Service() {
         return loc[1] <= 0
     }
 
-    // ------------------------------------------------------- audio reminder
-
-    private fun pickSound(): Int {
-        val list = Sounds.list(this)
-        if (list.isEmpty()) return -1
-        if (prefs.getBoolean(Keys.SND_ROT, false)) {
-            val i = rotIdx % list.size
-            rotIdx++
-            return list[i].first
-        }
-        val sel = prefs.getInt(Keys.SND_SEL, list[0].first)
-        for (s in list) {
-            if (s.first == sel) return sel
-        }
-        return list[0].first
-    }
-
-    private fun stopPlayer() {
-        val nx = nextPlay
-        if (nx != null) handler.removeCallbacks(nx)
-        nextPlay = null
-        val p = player
-        if (p != null) {
-            try {
-                p.stop()
-            } catch (e: Exception) {
-            }
-            p.release()
-        }
-        player = null
-        remaining = 0
-    }
-
-    private fun playSound(times: Int) {
-        stopPlayer()
-        val idx = pickSound()
-        if (idx < 0) return
-        curSound = idx
-        remaining = times
-        playOnce()
-    }
-
-    private fun playOnce() {
-        if (remaining <= 0 || curSound < 0) return
-        try {
-            val mp = MediaPlayer()
-            val fis = FileInputStream(Sounds.file(this, curSound))
-            mp.setDataSource(fis.fd)
-            fis.close()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            val v = prefs.getInt(Keys.R_VOL, 90) / 100f
-            mp.setVolume(v, v)
-            mp.setOnCompletionListener { m ->
-                m.release()
-                player = null
-                remaining--
-                if (remaining > 0) {
-                    val gap = prefs.getInt(Keys.R_GAP, 1) * 1000L
-                    val r = Runnable { playOnce() }
-                    nextPlay = r
-                    handler.postDelayed(r, gap)
-                }
-            }
-            mp.prepare()
-            mp.start()
-            player = mp
-        } catch (e: Exception) {
-            remaining = 0
-            player = null
-        }
-    }
+    // --------------------------------------------------------- tone / vibrate
 
     private fun playTone() {
         try {
@@ -903,65 +849,6 @@ class OverlayService : Service() {
         } catch (e: Exception) {
         }
     }
-
-    private fun playNow() {
-        val times = prefs.getInt(Keys.R_REPEAT, 1)
-        if (prefs.getInt(Keys.R_MODE, 0) == 1 || Sounds.list(this).isEmpty()) {
-            playTone()
-        } else {
-            playSound(times)
-        }
-    }
-
-    private fun fireReminder() {
-        if (!prefs.getBoolean(Keys.R_ON, false)) return
-
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        if (!pm.isInteractive && !prefs.getBoolean(Keys.R_SCREEN, false)) return
-
-        if (prefs.getBoolean(Keys.R_QUIET, true) &&
-            (appHidden || prefs.getBoolean(Keys.PAUSED, false))
-        ) return
-
-        if (prefs.getBoolean(Keys.R_WIN, false)) {
-            val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val from = prefs.getInt(Keys.R_FROM, 8)
-            val to = prefs.getInt(Keys.R_TO, 22)
-            val inside = if (from <= to) (h >= from && h < to) else (h >= from || h < to)
-            if (!inside) return
-        }
-
-        playNow()
-
-        if (prefs.getBoolean(Keys.R_AUTO, false)) {
-            bump(prefs.getInt(Keys.R_REPEAT, 1))
-        }
-    }
-
-    private fun scheduleReminder() {
-        handler.removeCallbacks(reminder)
-        if (!prefs.getBoolean(Keys.R_ON, false)) return
-        val min = prefs.getInt(Keys.R_MIN, 5).coerceIn(1, 60)
-        handler.postDelayed(reminder, min * 60000L)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun manageWakeLock() {
-        val need = prefs.getBoolean(Keys.R_ON, false) && prefs.getBoolean(Keys.R_SCREEN, false)
-        val wl = wakeLock
-        if (need && wl == null) {
-            val pm = getSystemService(POWER_SERVICE) as PowerManager
-            val w = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zikr:reminder")
-            w.setReferenceCounted(false)
-            w.acquire()
-            wakeLock = w
-        } else if (!need && wl != null) {
-            if (wl.isHeld) wl.release()
-            wakeLock = null
-        }
-    }
-
-    // ---------------------------------------------------------------- vibrate
 
     @Suppress("DEPRECATION")
     private fun vibrate(ms: Long) {
@@ -998,12 +885,10 @@ class OverlayService : Service() {
     override fun onDestroy() {
         instance = null
         handler.removeCallbacks(loop)
-        handler.removeCallbacks(reminder)
         val ir = idleRunnable
         if (ir != null) handler.removeCallbacks(ir)
         val pt = pendingTap
         if (pt != null) handler.removeCallbacks(pt)
-        stopPlayer()
         hideMenu()
         hideTarget()
         val l = listener
@@ -1024,9 +909,6 @@ class OverlayService : Service() {
             }
         }
         probe = null
-        val wl = wakeLock
-        if (wl != null && wl.isHeld) wl.release()
-        wakeLock = null
         circle = null
         super.onDestroy()
     }
