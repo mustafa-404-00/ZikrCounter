@@ -4,11 +4,30 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
 object SettingsPage {
+
+    private fun feature(a: MainActivity, spec: String, text: String): View {
+        val ui = a.ui
+        val row = LinearLayout(a)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val tile = FrameLayout(a)
+        tile.background = ui.round(ui.withAlpha(ui.pal.accent, 34), 12)
+        tile.addView(
+            ui.ic(spec, ui.pal.accent),
+            FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER)
+        )
+        row.addView(tile, LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)))
+        val tp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        tp.marginStart = ui.dp(12)
+        row.addView(ui.tv(text, 14.5f, ui.pal.text, false), tp)
+        return row
+    }
 
     fun build(a: MainActivity): View {
         val ui = a.ui
@@ -91,6 +110,8 @@ object SettingsPage {
             }, ui.lp(12)
         )
 
+        ExtraSettings.addTo(a, root)
+
         root.addView(
             ui.group(Icons.INFO, "عن التطبيق", null, true) { b ->
                 val ver = try {
@@ -98,15 +119,20 @@ object SettingsPage {
                 } catch (e: Exception) {
                     "1.0"
                 }
-                b.addView(ui.tv("عداد الأذكار", 24f, ui.pal.text, true), ui.lp(4))
+                b.addView(ui.tv("عدّاد الأذكار", 26f, ui.pal.text, true), ui.lp(4))
                 b.addView(ui.note("الإصدار " + ver), ui.lp(2))
                 b.addView(
                     ui.tv(
-                        "دايرة عايمة تفضل فوق أي تطبيق وتعدّلك أذكارك بضغطة، مع تذكير صوتي بملفاتك أنت، وتخصيص كامل للشكل والسلوك والإخفاء التلقائي.",
+                        "رفيقك اليومي للمداومة على الذكر. دايرة عائمة أنيقة تظهر فوق جميع التطبيقات وتحسب أذكارك بلمسة واحدة، مع أهداف وسلسلة يومية وإحصائيات دقيقة تحفّزك على الاستمرار، وتذكير صوتي بملفاتك الخاصة يعمل في الخلفية وفق جدول تحدده بنفسك. مصمّم ليكون خفيفاً وسريعاً وقابلاً للتخصيص بالكامل.",
                         14.5f, ui.pal.text, false
                     ),
                     ui.lp(12)
                 )
+
+                b.addView(feature(a, Icons.TARGET, "دايرة عائمة قابلة للتخصيص بالكامل"), ui.lp(16))
+                b.addView(feature(a, Icons2.CLOCK, "تذكير صوتي مستقل بجدول ووضع نوم"), ui.lp(10))
+                b.addView(feature(a, Icons2.FLAME, "أهداف وسلسلة يومية وإحصائيات تفصيلية"), ui.lp(10))
+                b.addView(feature(a, Icons.EYE, "إخفاء تلقائي في الألعاب والتطبيقات"), ui.lp(10))
 
                 val dev = LinearLayout(a)
                 dev.orientation = LinearLayout.VERTICAL
@@ -114,29 +140,23 @@ object SettingsPage {
                 dev.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
                 dev.addView(ui.note("تصميم وتطوير"))
                 dev.addView(ui.tv("Mustafa Mahmoud", 24f, ui.pal.accent, true), ui.lp(2))
-                b.addView(dev, ui.lp(16))
+                b.addView(dev, ui.lp(18))
 
                 val dua = LinearLayout(a)
                 dua.orientation = LinearLayout.HORIZONTAL
                 dua.gravity = Gravity.CENTER_VERTICAL
                 dua.background = ui.round(ui.pal.chip, 20)
                 dua.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
-                val heart = ui.ic(Icons.HEART, ui.pal.accent)
                 val hp = LinearLayout.LayoutParams(ui.dp(26), ui.dp(26))
                 hp.marginEnd = ui.dp(12)
-                dua.addView(heart, hp)
+                dua.addView(ui.ic(Icons.HEART, ui.pal.accent), hp)
                 dua.addView(
-                    ui.tv(
-                        "المصمم يتمنى لكم الدعاء، فلا تنسوه من صالح دعائكم، وجزاكم الله خيراً",
-                        14.5f, ui.pal.text, false
-                    ),
+                    ui.tv("لا تنسونا من صالح دعائكم", 16f, ui.pal.text, true),
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 )
                 b.addView(dua, ui.lp(10))
             }, ui.lp(12)
         )
-
-        ExtraSettings.addTo(a, root)
 
         return ui.scroll(root)
     }
