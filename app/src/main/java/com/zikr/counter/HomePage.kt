@@ -1,5 +1,7 @@
 package com.zikr.counter
 
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -9,12 +11,12 @@ import android.widget.TextView
 
 object HomePage {
 
-    private fun tile(a: MainActivity, num: String, label: String): View {
+    private fun tile(a: MainActivity, num: String, label: String, col: Int): View {
         val ui = a.ui
         val t = ui.card()
         t.gravity = Gravity.CENTER
         t.setPadding(ui.dp(8), ui.dp(14), ui.dp(8), ui.dp(14))
-        val n = ui.tv(num, 26f, ui.pal.accent, true)
+        val n = ui.tv(num, 24f, col, true)
         n.gravity = Gravity.CENTER
         val l = ui.note(label)
         l.gravity = Gravity.CENTER
@@ -26,30 +28,69 @@ object HomePage {
     fun build(a: MainActivity): View {
         val ui = a.ui
         val prefs = a.prefs
+        val pal = ui.pal
         Counters.ensure(a)
         val root = ui.pageRoot()
 
-        root.addView(ui.hero("عداد الأذكار", "«أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ»"))
+        // ------------------------------------------------ control card
+        val ctl = LinearLayout(a)
+        ctl.orientation = LinearLayout.HORIZONTAL
+        ctl.gravity = Gravity.CENTER_VERTICAL
+        val cg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(pal.accent, pal.accent2)
+        )
+        cg.cornerRadius = ui.dp(32).toFloat()
+        ctl.background = cg
+        if (!ui.dark) ctl.elevation = ui.dp(4).toFloat()
+        ctl.setPadding(ui.dp(22), ui.dp(22), ui.dp(22), ui.dp(22))
 
+        val power = FrameLayout(a)
+        val powerIcon = ui.ic(Icons2.POWER, pal.accent)
+        power.addView(powerIcon, FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.CENTER))
+        ctl.addView(power, LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)))
+
+        val texts = LinearLayout(a)
+        texts.orientation = LinearLayout.VERTICAL
+        val soft = ui.withAlpha(pal.onAccent, 215)
+        val hi = ui.tv("عداد الأذكار", 14f, soft, false)
+        val status = ui.tv("", 26f, pal.onAccent, true)
+        val hint = ui.tv("", 13.5f, soft, false)
+        texts.addView(hi)
+        texts.addView(status, ui.lp(2))
+        texts.addView(hint, ui.lp(2))
+        val tpar = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        tpar.marginStart = ui.dp(18)
+        ctl.addView(texts, tpar)
+
+        fun applyState() {
+            val on = OverlayService.instance != null
+            val bg = GradientDrawable()
+            bg.shape = GradientDrawable.OVAL
+            bg.setColor(if (on) pal.onAccent else ui.withAlpha(pal.onAccent, 60))
+            power.background = bg
+            powerIcon.setTint(if (on) pal.accent else pal.onAccent)
+            status.text = if (on) "الدايرة شغّالة" else "الدايرة متوقفة"
+            hint.text = if (on) "اضغط الزر لإيقافها" else "اضغط الزر لتشغيلها فوق التطبيقات"
+        }
+
+        applyState()
+        power.setOnClickListener {
+            if (OverlayService.instance != null) a.stopOverlay() else a.startOverlay()
+            power.postDelayed({ applyState() }, 500)
+            power.postDelayed({ applyState() }, 1500)
+        }
+        a.homeHook = { applyState() }
+        root.addView(ctl)
+
+        // ------------------------------------------------ live preview
         val pv = TextView(a)
         pv.gravity = Gravity.CENTER
         val pbox = FrameLayout(a)
-        pbox.background = ui.round(ui.pal.preview, 28)
+        pbox.background = ui.round(pal.preview, 28)
         pbox.addView(pv, FrameLayout.LayoutParams(ui.dp(80), ui.dp(80), Gravity.CENTER))
         a.registerPreview(pv)
-        root.addView(pbox, ui.lp(14, ui.dp(190)))
-
-        val row = LinearLayout(a)
-        row.orientation = LinearLayout.HORIZONTAL
-        val start = ui.btn("تشغيل الدايرة", 0)
-        start.setOnClickListener { a.startOverlay() }
-        val stop = ui.btn("إيقاف", 1)
-        stop.setOnClickListener { a.stopOverlay() }
-        val p1 = LinearLayout.LayoutParams(0, ui.dp(54), 2f)
-        p1.marginEnd = ui.dp(8)
-        row.addView(start, p1)
-        row.addView(stop, LinearLayout.LayoutParams(0, ui.dp(54), 1f))
-        root.addView(row, ui.lp(14))
+        root.addView(pbox, ui.lp(14, ui.dp(170)))
 
         val items = Counters.list(a)
         if (items.size > 1) {
@@ -60,10 +101,10 @@ object HomePage {
             chips.orientation = LinearLayout.HORIZONTAL
             for (ct in items) {
                 val on = ct.idx == sel
-                val ch = ui.tv(ct.name, 14f, if (on) ui.pal.onAccent else ui.pal.text, false)
+                val ch = ui.tv(ct.name, 14f, if (on) pal.onAccent else pal.text, false)
                 ch.gravity = Gravity.CENTER
                 ch.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10))
-                ch.background = ui.round(if (on) ui.pal.accent else ui.pal.chip, 16)
+                ch.background = ui.round(if (on) pal.accent else pal.chip, 16)
                 ch.setOnClickListener {
                     Counters.switchTo(a, ct.idx)
                     a.recreate()
@@ -76,51 +117,62 @@ object HomePage {
                 chips.addView(ch, cp)
             }
             hs.addView(chips)
-            root.addView(hs, ui.lp(14))
+            root.addView(hs, ui.lp(12))
         }
 
-        val min = prefs.getInt(K2.DAILY_MIN, 33)
+        // ------------------------------------------------ today
+        val min = maxOf(1, prefs.getInt(K2.DAILY_MIN, 33))
+        val today = Stats.today(a)
+        val tc = ui.card()
+        val trow = LinearLayout(a)
+        trow.orientation = LinearLayout.HORIZONTAL
+        trow.addView(
+            ui.tv("وردك النهارده", 19f, pal.text, true),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        trow.addView(ui.tv(today.toString() + " / " + min, 19f, pal.accent, true))
+        tc.addView(trow)
+        tc.addView(LineBar(a, today.toFloat() / min, pal.chip, pal.accent), ui.lp(12, ui.dp(10)))
+        val todayNote = if (today >= min) "ما شاء الله، كمّلت وردك 🎉" else "فاضل " + (min - today) + " عدّة وتكمّل وردك"
+        tc.addView(ui.note(todayNote), ui.lp(8))
+        root.addView(tc, ui.lp(14))
+
+        // ------------------------------------------------ streak
+        val sc = StatsPage.streakCard(a)
+        sc.setOnClickListener { a.openSub(StatsPage.build(a)) }
+        root.addView(sc, ui.lp(14))
+
+        // ------------------------------------------------ numbers
         val tiles = LinearLayout(a)
         tiles.orientation = LinearLayout.HORIZONTAL
         val tvals = arrayOf(
-            Stats.today(a).toString(),
-            Stats.streak(a, min).toString(),
-            Stats.total(a).toString()
+            Stats.sum(a, 7).toString(), Stats.sum(a, 30).toString(), Stats.total(a).toString()
         )
-        val tlabs = arrayOf("اليوم", "أيام متواصلة", "الإجمالي")
+        val tlabs = arrayOf("آخر 7 أيام", "آخر 30 يوم", "الإجمالي")
+        val tcols = intArrayOf(pal.accent, pal.gold, pal.text)
         for (i in 0 until 3) {
             val tp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             tp.marginStart = ui.dp(4)
             tp.marginEnd = ui.dp(4)
-            tiles.addView(tile(a, tvals[i], tlabs[i]), tp)
+            tiles.addView(tile(a, tvals[i], tlabs[i], tcols[i]), tp)
         }
         root.addView(tiles, ui.lp(14))
 
-        val chart = ui.card()
-        chart.addView(ui.tv("آخر 7 أيام", 19f, ui.pal.text, true))
-        chart.addView(
-            BarsView(
-                a, Stats.last(a, 7), Stats.labels(7),
-                ui.withAlpha(ui.pal.accent, 120), ui.pal.accent, ui.pal.text, ui.pal.sub, ui.bodyFace
-            ),
-            ui.lp(8, ui.dp(170))
-        )
-        chart.addView(
-            ui.note("الأسبوع: " + Stats.sum(a, 7) + "   •   الشهر: " + Stats.sum(a, 30)),
-            ui.lp(6)
-        )
-        root.addView(chart, ui.lp(14))
+        val more = ui.btn("عرض الإحصائيات الكاملة", 1)
+        more.setOnClickListener { a.openSub(StatsPage.build(a)) }
+        root.addView(more, ui.lp(12, ui.dp(50)))
 
+        // ------------------------------------------------ quick toggles
         val quick = ui.card()
-        quick.addView(ui.tv("اختصارات سريعة", 19f, ui.pal.text, true))
+        quick.addView(ui.tv("اختصارات سريعة", 19f, pal.text, true))
         ui.addSwitch(
             quick, "إخفاء الدايرة مؤقتاً", "ترجع تظهر من هنا أو من إشعار التطبيق",
             prefs.getBoolean(Keys.PAUSED, false)
         ) { v -> Prefs.setBool(a, Keys.PAUSED, v) }
         ui.addSwitch(
-            quick, "التذكير الصوتي", "تشغيل صوتك كل فترة",
+            quick, "التذكير الصوتي", "شغّال في الخلفية على حسب جدولك",
             prefs.getBoolean(Keys.R_ON, false)
-        ) { v -> Prefs.setBool(a, Keys.R_ON, v) }
+        ) { v -> a.setReminder(v) }
         val reset = ui.btn("تصفير العدّاد الحالي", 2)
         reset.setOnClickListener {
             prefs.edit().putInt(Keys.COUNT, 0).apply()
