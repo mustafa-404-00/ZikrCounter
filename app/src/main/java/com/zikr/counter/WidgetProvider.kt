@@ -27,9 +27,7 @@ class WidgetProvider : AppWidgetProvider() {
             if (svc != null) {
                 svc.countFromKey()
             } else {
-                val p = Prefs.of(context)
-                p.edit().putInt(Keys.COUNT, p.getInt(Keys.COUNT, 0) + 1).apply()
-                Stats.add(context, 1)
+                Counting.bump(context, 1)
             }
             refresh(context)
         }
