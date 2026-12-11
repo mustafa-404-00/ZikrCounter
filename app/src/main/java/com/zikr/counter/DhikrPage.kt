@@ -1,10 +1,14 @@
 package com.zikr.counter
 
+import android.app.AlarmManager
+import android.app.TimePickerDialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -150,13 +154,42 @@ object SoundPage {
         return row
     }
 
+    private fun timeBtn(a: MainActivity, label: String, key: String, def: Int): Button {
+        val ui = a.ui
+        val b = ui.btn("", 1)
+
+        fun refresh() {
+            b.text = label + "   " + Fmt.t12(a.prefs.getInt(key, def))
+        }
+
+        refresh()
+        b.setOnClickListener {
+            val cur = a.prefs.getInt(key, def)
+            val theme = if (ui.dark) {
+                android.R.style.Theme_Material_Dialog
+            } else {
+                android.R.style.Theme_Material_Light_Dialog
+            }
+            TimePickerDialog(
+                a, theme,
+                { _, h, m ->
+                    Prefs.setInt(a, key, h * 60 + m)
+                    refresh()
+                },
+                cur / 60, cur % 60, false
+            ).show()
+        }
+        return b
+    }
+
     fun build(a: MainActivity): View {
         val ui = a.ui
         val prefs = a.prefs
         stopPreview()
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الذكر الصوتي", "ارفع ملف صوتي من مكتبتك وتحكم في تكراره"))
+        root.addView(ui.pageTitle("الذكر الصوتي", "يشتغل لوحده في الخلفية حتى لو الدايرة مقفولة"))
 
+        // ------------------------------------------------ library
         root.addView(
             ui.group(Icons.NOTE, "مكتبة الأصوات", "الملفات اللي ضفتها", true) { b ->
                 val sounds = Sounds.list(a)
@@ -180,12 +213,13 @@ object SoundPage {
             }, ui.lp(14)
         )
 
+        // ------------------------------------------------ main
         root.addView(
-            ui.group(Icons.WAVE, "التكرار والتشغيل", "كل قد إيه وكام مرة", true) { b ->
+            ui.group(Icons.WAVE, "التذكير والتكرار", "كل قد إيه وكام مرة", true) { b ->
                 ui.addSwitch(
-                    b, "تشغيل التذكير الصوتي", null,
+                    b, "تشغيل التذكير الصوتي", "شغّال دايماً لحد ما تقفله انت",
                     prefs.getBoolean(Keys.R_ON, false)
-                ) { v -> Prefs.setBool(a, Keys.R_ON, v) }
+                ) { v -> a.setReminder(v) }
                 ui.addSlider(
                     b, "يتكرر كل", 59,
                     (prefs.getInt(Keys.R_MIN, 5) - 1).coerceIn(0, 59),
@@ -228,6 +262,30 @@ object SoundPage {
             }, ui.lp(12)
         )
 
+        // ------------------------------------------------ schedule
+        root.addView(
+            ui.group(Icons2.CLOCK, "جدول التشغيل", "حدد الفترة اللي يشتغل فيها", false) { b ->
+                ui.addSwitch(
+                    b, "تحديد وقت للتشغيل", "برة الفترة دي مفيش صوت",
+                    prefs.getBoolean(Keys.R_WIN, false)
+                ) { v -> Prefs.setBool(a, Keys.R_WIN, v) }
+                b.addView(timeBtn(a, "من", K4.W_FROM, 480), ui.lp(10, ui.dp(50)))
+                b.addView(timeBtn(a, "إلى", K4.W_TO, 1320), ui.lp(8, ui.dp(50)))
+            }, ui.lp(12)
+        )
+
+        root.addView(
+            ui.group(Icons2.MOON, "وضع النوم", "سكوت تام في وقت راحتك", false) { b ->
+                ui.addSwitch(
+                    b, "تفعيل وضع النوم", "مفيش أي صوت في الفترة دي",
+                    prefs.getBoolean(K4.SLEEP, false)
+                ) { v -> Prefs.setBool(a, K4.SLEEP, v) }
+                b.addView(timeBtn(a, "من", K4.S_FROM, 1380), ui.lp(10, ui.dp(50)))
+                b.addView(timeBtn(a, "إلى", K4.S_TO, 360), ui.lp(8, ui.dp(50)))
+            }, ui.lp(12)
+        )
+
+        // ------------------------------------------------ options
         var labelBtn: Button? = null
 
         fun refreshLabel() {
@@ -281,47 +339,25 @@ object SoundPage {
         }
 
         root.addView(
-            ui.group(Icons.TEXT, "الذكر على الدايرة", "الاسم اللي يظهر تحت الرقم", false) { b ->
+            ui.group(Icons.MOVE, "خيارات", "الشاشة المقفولة، الألعاب، والعدّ", false) { b ->
+                ui.addSwitch(
+                    b, "يشتغل والشاشة مقفولة", "ضروري عشان يفضل شغال دايماً",
+                    prefs.getBoolean(Keys.R_SCREEN, true)
+                ) { v -> Prefs.setBool(a, Keys.R_SCREEN, v) }
+                ui.addSwitch(
+                    b, "يسكت في الألعاب", "لو فتحت لعبة أو تطبيق من قايمة الإخفاء",
+                    prefs.getBoolean(Keys.R_QUIET, true)
+                ) { v -> Prefs.setBool(a, Keys.R_QUIET, v) }
+                ui.addSwitch(
+                    b, "يزوّد العدّاد تلقائياً", "كل مرة صوت بتتحسب على العدّاد",
+                    prefs.getBoolean(Keys.R_AUTO, false)
+                ) { v -> Prefs.setBool(a, Keys.R_AUTO, v) }
+
                 val lb = ui.btn("", 1)
                 labelBtn = lb
                 refreshLabel()
                 lb.setOnClickListener { pickDhikr() }
-                b.addView(lb, ui.lp(6, ui.dp(48)))
-                b.addView(
-                    ui.note("لإظهاره على الدايرة فعّل «اسم الذكر تحت الرقم» من صفحة الدايرة"),
-                    ui.lp(8)
-                )
-            }, ui.lp(12)
-        )
-
-        root.addView(
-            ui.group(Icons.MOVE, "التشغيل في الخلفية", "الشاشة المقفولة والساعات", false) { b ->
-                ui.addSwitch(
-                    b, "يشتغل والشاشة مقفولة", "بيستهلك بطارية أكتر شوية",
-                    prefs.getBoolean(Keys.R_SCREEN, false)
-                ) { v -> Prefs.setBool(a, Keys.R_SCREEN, v) }
-                ui.addSwitch(
-                    b, "يسكت لما الدايرة تختفي", "في الألعاب والتطبيقات اللي اخترتها",
-                    prefs.getBoolean(Keys.R_QUIET, true)
-                ) { v -> Prefs.setBool(a, Keys.R_QUIET, v) }
-                ui.addSwitch(
-                    b, "يزوّد العداد تلقائياً", "كل مرة صوت بتتحسب على العداد",
-                    prefs.getBoolean(Keys.R_AUTO, false)
-                ) { v -> Prefs.setBool(a, Keys.R_AUTO, v) }
-                ui.addSwitch(
-                    b, "ساعات محددة بس", "برة الساعات دي مفيش صوت",
-                    prefs.getBoolean(Keys.R_WIN, false)
-                ) { v -> Prefs.setBool(a, Keys.R_WIN, v) }
-                ui.addSlider(
-                    b, "من الساعة", 23,
-                    prefs.getInt(Keys.R_FROM, 8).coerceIn(0, 23),
-                    { p -> p.toString() + ":00" }
-                ) { p -> Prefs.setInt(a, Keys.R_FROM, p) }
-                ui.addSlider(
-                    b, "إلى الساعة", 23,
-                    prefs.getInt(Keys.R_TO, 22).coerceIn(0, 23),
-                    { p -> p.toString() + ":00" }
-                ) { p -> Prefs.setInt(a, Keys.R_TO, p) }
+                b.addView(lb, ui.lp(10, ui.dp(48)))
 
                 val battery = ui.btn("إيقاف توفير البطارية للتطبيق", 1)
                 battery.setOnClickListener {
@@ -335,7 +371,26 @@ object SoundPage {
                     } catch (e: Exception) {
                     }
                 }
-                b.addView(battery, ui.lp(14, ui.dp(48)))
+                b.addView(battery, ui.lp(8, ui.dp(48)))
+
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val am = a.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    if (!am.canScheduleExactAlarms()) {
+                        val ex = ui.btn("السماح بالمنبهات الدقيقة (لدقة التوقيت)", 0)
+                        ex.setOnClickListener {
+                            try {
+                                a.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                        Uri.parse("package:" + a.packageName)
+                                    )
+                                )
+                            } catch (e: Exception) {
+                            }
+                        }
+                        b.addView(ex, ui.lp(8, ui.dp(48)))
+                    }
+                }
             }, ui.lp(12)
         )
 
