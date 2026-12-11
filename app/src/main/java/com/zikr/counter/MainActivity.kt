@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private val cache = HashMap<Int, View>()
     private val previews = ArrayList<TextView>()
     var usageText: TextView? = null
+    var homeHook: (() -> Unit)? = null
+    private var subView: View? = null
     private var current = 0
 
     private val tabs = arrayOf("الرئيسية", "الدايرة", "الأهداف", "الذكر", "الإعدادات")
@@ -62,6 +64,7 @@ class MainActivity : Activity() {
             ensureFont()
             ui = Ui(this)
             buildShell(savedInstanceState?.getInt("page", 0) ?: 0)
+            if (prefs.getBoolean(Keys.R_ON, false)) syncReminder()
         } catch (e: Throwable) {
             showCrash(Log.getStackTraceString(e))
         }
@@ -88,6 +91,17 @@ class MainActivity : Activity() {
         super.onResume()
         val t = usageText
         if (t != null) t.text = usageStatus()
+        val h = homeHook
+        if (h != null) h()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (subView != null) {
+            closeSub()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     fun usageStatus(): String {
@@ -197,6 +211,7 @@ class MainActivity : Activity() {
 
     private fun select(i: Int) {
         current = i
+        subView = null
         for (k in navPills.indices) {
             val sel = k == i
             navPills[k].background = if (sel) ui.round(ui.withAlpha(ui.pal.accent, 45), 16) else null
@@ -227,8 +242,7 @@ class MainActivity : Activity() {
         return v
     }
 
-    private fun showPage(i: Int) {
-        val v = pageView(i)
+    private fun showView(v: View) {
         val parent = v.parent
         if (parent is ViewGroup) parent.removeView(v)
         content.removeAllViews()
@@ -243,6 +257,20 @@ class MainActivity : Activity() {
         v.translationY = ui.dp(12).toFloat()
         v.animate().alpha(1f).translationY(0f).setDuration(220).start()
         refreshPreviews()
+    }
+
+    private fun showPage(i: Int) {
+        showView(pageView(i))
+    }
+
+    fun openSub(v: View) {
+        subView = v
+        showView(v)
+    }
+
+    fun closeSub() {
+        subView = null
+        showPage(current)
     }
 
     fun registerPreview(tv: TextView) {
@@ -275,11 +303,7 @@ class MainActivity : Activity() {
                 )
                 return
             }
-            if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
-            }
+            askNotifications()
             val i = Intent(this, OverlayService::class.java)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         } catch (e: Throwable) {
@@ -289,6 +313,32 @@ class MainActivity : Activity() {
 
     fun stopOverlay() {
         stopService(Intent(this, OverlayService::class.java))
+    }
+
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+        }
+    }
+
+    fun setReminder(on: Boolean) {
+        prefs.edit().putBoolean(Keys.R_ON, on).apply()
+        if (on) askNotifications()
+        syncReminder()
+    }
+
+    fun syncReminder() {
+        try {
+            val i = Intent(this, ReminderService::class.java)
+            if (prefs.getBoolean(Keys.R_ON, false)) {
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            } else {
+                stopService(i)
+            }
+        } catch (e: Exception) {
+        }
     }
 
     fun pickFile(code: Int, mime: String) {
