@@ -1,0 +1,140 @@
+package com.zikr.counter
+
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
+
+object AdhanLibrary {
+
+    private fun input(a: MainActivity, hint: String): EditText {
+        val ui = a.ui
+        val e = EditText(a)
+        e.hint = hint
+        e.setTextColor(ui.pal.text)
+        e.setHintTextColor(ui.pal.sub)
+        e.typeface = ui.bodyFace
+        e.textSize = 15f
+        e.inputType = InputType.TYPE_CLASS_TEXT
+        e.background = ui.round(ui.pal.chip, 14)
+        e.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        return e
+    }
+
+    private fun download(a: MainActivity, name: String, url: String, refresh: () -> Unit) {
+        Toast.makeText(a, "بنزّل الأذان...", Toast.LENGTH_SHORT).show()
+        AdhanSounds.addUrl(a, name, url) { ok ->
+            val msg = if (ok) "تمت إضافة الأذان" else "التنزيل فشل، اتأكد من الرابط والنت"
+            Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
+            if (ok) refresh()
+        }
+    }
+
+    private fun urlDialog(a: MainActivity, refresh: () -> Unit) {
+        val ui = a.ui
+        val form = LinearLayout(a)
+        form.orientation = LinearLayout.VERTICAL
+        form.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(8))
+        val fn = input(a, "اسم الأذان")
+        val fu = input(a, "رابط مباشر لملف صوت (mp3)")
+        form.addView(fn)
+        form.addView(fu, ui.lp(10))
+        ui.dialog().setTitle("إضافة من رابط").setView(form)
+            .setPositiveButton("تنزيل") { _, _ ->
+                val url = fu.text.toString().trim()
+                var name = fn.text.toString().trim()
+                if (name.isEmpty()) name = "أذان مضاف"
+                if (url.startsWith("http")) {
+                    download(a, name, url, refresh)
+                } else {
+                    Toast.makeText(a, "الرابط لازم يبدأ بـ http", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun row(a: MainActivity, box: LinearLayout, idx: Int, name: String, refresh: () -> Unit) {
+        val ui = a.ui
+        val p = a.prefs
+        val tags = ArrayList<String>()
+        if (p.getInt(AK.SEL, -1) == idx) tags.add("✓ أذان عادي")
+        if (p.getInt(AK.SEL_FAJR, -2) == idx) tags.add("✓ أذان الفجر")
+        val r = LinearLayout(a)
+        r.orientation = LinearLayout.VERTICAL
+        r.background = ui.round(ui.pal.chip, 16)
+        r.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        r.addView(ui.tv(name, 15.5f, ui.pal.text, false))
+        r.addView(ui.note(if (tags.isEmpty()) "اضغط للخيارات" else tags.joinToString("  •  ")))
+        ui.ripple(r)
+        r.setOnClickListener {
+            val opts: Array<CharSequence> = if (idx >= 0) {
+                arrayOf("تجربة", "أذان عادي", "أذان الفجر", "حذف")
+            } else {
+                arrayOf("تجربة", "أذان عادي", "أذان الفجر")
+            }
+            ui.dialog().setTitle(name).setItems(opts) { _, w ->
+                when (w) {
+                    0 -> {
+                        val f = if (idx >= 0) AdhanSounds.file(a, idx) else null
+                        AdhanPlayer.play(a, f, p.getInt(AK.VOL, 100) / 100f) { }
+                    }
+                    1 -> {
+                        p.edit().putInt(AK.SEL, idx).apply()
+                        refresh()
+                    }
+                    2 -> {
+                        p.edit().putInt(AK.SEL_FAJR, idx).apply()
+                        refresh()
+                    }
+                    3 -> {
+                        AdhanSounds.remove(a, idx)
+                        refresh()
+                    }
+                    else -> {
+                    }
+                }
+            }.show()
+        }
+        box.addView(r, ui.lp(8))
+    }
+
+    fun build(a: MainActivity, refresh: () -> Unit): LinearLayout {
+        val ui = a.ui
+        val items = AdhanSounds.list(a)
+        return ui.group(null, "مكتبة الأذان", items.size.toString() + " أذان مضاف", false) { box ->
+            box.addView(ui.note("اضغط على أي أذان لتجربته أو اختياره للصلوات أو للفجر."), ui.lp(4))
+            row(a, box, -1, "نغمة المنبه الافتراضية", refresh)
+            for (s in items) row(a, box, s.first, s.second, refresh)
+
+            val phone = ui.btn("إضافة أذان من الموبايل", 0)
+            phone.setOnClickListener { a.pickFile(108, "audio/*") }
+            box.addView(phone, ui.lp(14, ui.dp(50)))
+
+            val cat = ui.btn("تنزيل من القايمة", 1)
+            cat.setOnClickListener {
+                val cs = AdhanSounds.catalog
+                val names = Array<CharSequence>(cs.size) { cs[it].name }
+                ui.dialog().setTitle("اختار الأذان").setItems(names) { _, w ->
+                    download(a, cs[w].name, cs[w].url, refresh)
+                }.show()
+            }
+            box.addView(cat, ui.lp(8, ui.dp(50)))
+
+            val url = ui.btn("إضافة من رابط", 1)
+            url.setOnClickListener { urlDialog(a, refresh) }
+            box.addView(url, ui.lp(8, ui.dp(50)))
+
+            val same = ui.btn("الفجر زي الأذان العادي", 1)
+            same.setOnClickListener {
+                a.prefs.edit().putInt(AK.SEL_FAJR, -2).apply()
+                refresh()
+            }
+            box.addView(same, ui.lp(8, ui.dp(50)))
+
+            val stop = ui.btn("إيقاف التجربة", 2)
+            stop.setOnClickListener { AdhanPlayer.stop(a) }
+            box.addView(stop, ui.lp(8, ui.dp(50)))
+        }
+    }
+}
