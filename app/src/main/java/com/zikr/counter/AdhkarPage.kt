@@ -155,6 +155,15 @@ object AdhkarPage {
             )
             val badge = ui.tv("", 15f, pal.accent, true)
             top.addView(badge)
+            val opt = ui.tv("خيارات", 12.5f, pal.accent, false)
+            opt.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5))
+            opt.background = ui.round(ui.withAlpha(pal.accent, 38), 12)
+            val op = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            op.marginStart = ui.dp(8)
+            top.addView(opt, op)
             card.addView(top)
 
             if (d.text.isNotEmpty() && d.text != d.title) {
@@ -185,11 +194,7 @@ object AdhkarPage {
                 } else {
                     ui.round(pal.card, 24)
                 }
-                hint.text = if (done) {
-                    "ما شاء الله، تقبّل الله منك"
-                } else {
-                    "اضغط على الكارت للعدّ • اضغط مطوّلاً للمزيد"
-                }
+                hint.text = if (done) "ما شاء الله، تقبّل الله منك" else "اضغط على الكارت للعدّ"
             }
 
             paint()
@@ -204,7 +209,7 @@ object AdhkarPage {
                 }
             }
 
-            card.setOnLongClickListener {
+            opt.setOnClickListener {
                 val opts: Array<CharSequence> = if (d.custom) {
                     arrayOf("تراجع عدّة", "تصفير الذكر", "تعديل", "مسح")
                 } else {
@@ -229,7 +234,6 @@ object AdhkarPage {
                         }
                     }
                 }.show()
-                true
             }
 
             ui.ripple(card)
