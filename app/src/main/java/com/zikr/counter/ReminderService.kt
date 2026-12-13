@@ -88,29 +88,26 @@ class ReminderService : Service() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val builder: Notification.Builder
         if (Build.VERSION.SDK_INT >= 26) {
+            nm.deleteNotificationChannel("zikr_rem")
             nm.createNotificationChannel(
-                NotificationChannel("zikr_rem", "التذكير الصوتي", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel("zikr_rem_quiet", "التذكير الصوتي", NotificationManager.IMPORTANCE_MIN)
             )
-            builder = Notification.Builder(this, "zikr_rem")
+            builder = Notification.Builder(this, "zikr_rem_quiet")
         } else {
             builder = Notification.Builder(this)
+            builder.setPriority(Notification.PRIORITY_MIN)
         }
         val pf = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val play = PendingIntent.getService(
-            this, 21, Intent(this, ReminderService::class.java).setAction("PLAY"), pf
-        )
-        val stop = PendingIntent.getService(
-            this, 22, Intent(this, ReminderService::class.java).setAction("STOP"), pf
-        )
         val open = PendingIntent.getActivity(
             this, 23, Intent(this, MainActivity::class.java), pf
         )
         val n = builder
-            .setContentTitle("التذكير الصوتي شغّال")
+            .setContentTitle("يقين")
+            .setContentText("التذكير الصوتي شغّال")
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(open)
-            .addAction(android.R.drawable.ic_media_play, "شغّل الآن", play)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف", stop)
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_SECRET)
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
