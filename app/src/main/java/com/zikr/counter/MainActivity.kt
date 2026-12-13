@@ -430,6 +430,11 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "مقدرتش أقرأ الصورة", Toast.LENGTH_LONG).show()
             }
+        } else if (requestCode == 108) {
+            val ok = AdhanSounds.addUri(this, uri)
+            val msg = if (ok) "تمت إضافة الأذان" else "مقدرتش أضيف الملف"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            if (ok) AdhanPage.refresh(this)
         }
     }
 }
