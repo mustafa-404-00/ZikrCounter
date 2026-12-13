@@ -3,6 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def ksPath = System.getenv("KEYSTORE_PATH")
+
 android {
     namespace 'com.zikr.counter'
     compileSdk 34
@@ -13,6 +15,25 @@ android {
         targetSdk 34
         versionCode 1
         versionName "1.0"
+    }
+
+    signingConfigs {
+        fixed {
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (ksPath) {
+                signingConfig signingConfigs.fixed
+            }
+        }
     }
 
     compileOptions {
