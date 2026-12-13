@@ -118,6 +118,7 @@ object AdhanPage {
         val re: () -> Unit = { refresh(a) }
         root.addView(AdhanSettings.location(a, re), ui.lp(14))
         root.addView(AdhanSettings.calc(a, re), ui.lp(12))
+        root.addView(AdhanLibrary.build(a, re), ui.lp(12))
         root.addView(AdhanAlerts.alerts(a), ui.lp(12))
         root.addView(AdhanAlerts.adjust(a), ui.lp(12))
         return ui.scroll(root)
