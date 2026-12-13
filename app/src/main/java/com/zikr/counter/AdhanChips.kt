@@ -34,11 +34,14 @@ class AdhanChips(private val a: MainActivity) {
             val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             lp.marginStart = ui.dp(3)
             lp.marginEnd = ui.dp(3)
-            row.addView(c, lp)
+            c.layoutParams = lp
             boxes.add(c)
             nm.add(n)
             tm.add(t)
             ap.add(p)
+        }
+        for (k in boxes.indices.reversed()) {
+            row.addView(boxes[k])
         }
     }
 
