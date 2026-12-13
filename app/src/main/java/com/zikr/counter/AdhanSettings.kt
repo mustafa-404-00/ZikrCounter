@@ -45,6 +45,10 @@ object AdhanSettings {
                 p.edit().putBoolean(AK.HANAFI, i == 1).apply()
                 refresh()
             }
+            val start = p.getInt(Hijri.KEY, 0) + 2
+            ui.addSlider(box, "ضبط التاريخ الهجري", 4, start, { v -> (v - 2).toString() + " يوم" }) { v ->
+                p.edit().putInt(Hijri.KEY, v - 2).apply()
+            }
         }
     }
 }
