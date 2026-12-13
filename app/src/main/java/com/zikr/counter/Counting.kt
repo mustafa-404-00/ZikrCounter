@@ -109,6 +109,9 @@ class BootReceiver2 : BroadcastReceiver() {
             if (p.getBoolean(Keys.R_ON, false)) {
                 startSvc(context, ReminderService::class.java)
             }
+            if (p.getBoolean(AK.ON, false)) {
+                startSvc(context, AdhanService::class.java)
+            }
             if (p.getBoolean(K2.BOOT, false) && Settings.canDrawOverlays(context)) {
                 startSvc(context, OverlayService::class.java)
             }
