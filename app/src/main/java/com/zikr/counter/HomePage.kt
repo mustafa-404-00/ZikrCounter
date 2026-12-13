@@ -1,13 +1,9 @@
 package com.zikr.counter
 
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.TextView
 
 object HomePage {
 
@@ -33,93 +29,8 @@ object HomePage {
         if (prefs.getBoolean(AK.ON, false)) AdhanService.sync(a)
         val root = ui.pageRoot()
 
-        // ------------------------------------------------ control card
-        val ctl = LinearLayout(a)
-        ctl.orientation = LinearLayout.HORIZONTAL
-        ctl.gravity = Gravity.CENTER_VERTICAL
-        val cg = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(pal.accent, pal.accent2)
-        )
-        cg.cornerRadius = ui.dp(32).toFloat()
-        ctl.background = cg
-        if (!ui.dark) ctl.elevation = ui.dp(4).toFloat()
-        ctl.setPadding(ui.dp(22), ui.dp(22), ui.dp(22), ui.dp(22))
-
-        val power = FrameLayout(a)
-        val powerIcon = ui.ic(Icons2.POWER, pal.accent)
-        power.addView(powerIcon, FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.CENTER))
-        ctl.addView(power, LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)))
-
-        val texts = LinearLayout(a)
-        texts.orientation = LinearLayout.VERTICAL
-        val soft = ui.withAlpha(pal.onAccent, 215)
-        val hi = ui.tv("عداد الأذكار", 14f, soft, false)
-        val status = ui.tv("", 26f, pal.onAccent, true)
-        val hint = ui.tv("", 13.5f, soft, false)
-        texts.addView(hi)
-        texts.addView(status, ui.lp(2))
-        texts.addView(hint, ui.lp(2))
-        val tpar = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        tpar.marginStart = ui.dp(18)
-        ctl.addView(texts, tpar)
-
-        fun applyState() {
-            val on = OverlayService.instance != null
-            val bg = GradientDrawable()
-            bg.shape = GradientDrawable.OVAL
-            bg.setColor(if (on) pal.onAccent else ui.withAlpha(pal.onAccent, 60))
-            power.background = bg
-            powerIcon.setTint(if (on) pal.accent else pal.onAccent)
-            status.text = if (on) "الدايرة شغّالة" else "الدايرة متوقفة"
-            hint.text = if (on) "اضغط الزر لإيقافها" else "اضغط الزر لتشغيلها فوق التطبيقات"
-        }
-
-        applyState()
-        power.setOnClickListener {
-            if (OverlayService.instance != null) a.stopOverlay() else a.startOverlay()
-            power.postDelayed({ applyState() }, 500)
-            power.postDelayed({ applyState() }, 1500)
-        }
-        a.homeHook = { applyState() }
-        root.addView(ctl)
-
-        // ------------------------------------------------ live preview
-        val pv = TextView(a)
-        pv.gravity = Gravity.CENTER
-        val pbox = FrameLayout(a)
-        pbox.background = ui.round(pal.preview, 28)
-        pbox.addView(pv, FrameLayout.LayoutParams(ui.dp(80), ui.dp(80), Gravity.CENTER))
-        a.registerPreview(pv)
-        root.addView(pbox, ui.lp(14, ui.dp(170)))
-
-        val items = Counters.list(a)
-        if (items.size > 1) {
-            val sel = Counters.selected(a)
-            val hs = HorizontalScrollView(a)
-            hs.isHorizontalScrollBarEnabled = false
-            val chips = LinearLayout(a)
-            chips.orientation = LinearLayout.HORIZONTAL
-            for (ct in items) {
-                val on = ct.idx == sel
-                val ch = ui.tv(ct.name, 14f, if (on) pal.onAccent else pal.text, false)
-                ch.gravity = Gravity.CENTER
-                ch.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10))
-                ch.background = ui.round(if (on) pal.accent else pal.chip, 16)
-                ch.setOnClickListener {
-                    Counters.switchTo(a, ct.idx)
-                    a.recreate()
-                }
-                val cp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                cp.marginEnd = ui.dp(8)
-                chips.addView(ch, cp)
-            }
-            hs.addView(chips)
-            root.addView(hs, ui.lp(12))
-        }
+        root.addView(AdhanHero.build(a))
+        root.addView(HomePower.build(a), ui.lp(14))
 
         // ------------------------------------------------ today
         val min = maxOf(1, prefs.getInt(K2.DAILY_MIN, 33))
@@ -137,26 +48,6 @@ object HomePage {
         val todayNote = if (today >= min) "ما شاء الله، كمّلت وردك 🎉" else "فاضل " + (min - today) + " عدّة وتكمّل وردك"
         tc.addView(ui.note(todayNote), ui.lp(8))
         root.addView(tc, ui.lp(14))
-
-        // ------------------------------------------------ prayer
-        val ah = ui.card()
-        val nowMs = System.currentTimeMillis()
-        val nx = AdhanSchedule.next(a, nowMs)
-        val adhanOn = prefs.getBoolean(AK.ON, false)
-        ah.addView(ui.tv("الصلاة القادمة", 19f, pal.text, true))
-        ah.addView(
-            ui.tv(
-                AdhanSchedule.label(a, nx.first, nx.second) + "  " + AdhanSchedule.clock(a, nx.second),
-                24f, pal.accent, true
-            ),
-            ui.lp(6)
-        )
-        val ahNote = "باقي " + AdhanSchedule.remain(nx.second - nowMs) +
-                (if (adhanOn) "" else " • الأذان التلقائي متوقف، اضغط للتفعيل")
-        ah.addView(ui.note(ahNote), ui.lp(4))
-        ui.ripple(ah)
-        ah.setOnClickListener { a.openSub(AdhanPage.build(a)) }
-        root.addView(ah, ui.lp(14))
 
         // ------------------------------------------------ adhkar
         val ad = ui.card()
