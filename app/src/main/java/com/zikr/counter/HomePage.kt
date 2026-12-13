@@ -2,7 +2,6 @@ package com.zikr.counter
 
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 
 object HomePage {
@@ -31,48 +30,8 @@ object HomePage {
 
         root.addView(AdhanHero.build(a))
         root.addView(HomePower.build(a), ui.lp(14))
-
-        // ------------------------------------------------ today
-        val min = maxOf(1, prefs.getInt(K2.DAILY_MIN, 33))
-        val today = Stats.today(a)
-        val tc = ui.card()
-        val trow = LinearLayout(a)
-        trow.orientation = LinearLayout.HORIZONTAL
-        trow.addView(
-            ui.tv("وردك النهارده", 19f, pal.text, true),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        trow.addView(ui.tv(today.toString() + " / " + min, 19f, pal.accent, true))
-        tc.addView(trow)
-        tc.addView(LineBar(a, today.toFloat() / min, pal.chip, pal.accent), ui.lp(12, ui.dp(10)))
-        val todayNote = if (today >= min) "ما شاء الله، كمّلت وردك 🎉" else "فاضل " + (min - today) + " عدّة وتكمّل وردك"
-        tc.addView(ui.note(todayNote), ui.lp(8))
-        root.addView(tc, ui.lp(14))
-
-        // ------------------------------------------------ adhkar
-        val ad = ui.card()
-        ad.orientation = LinearLayout.HORIZONTAL
-        ad.gravity = Gravity.CENTER_VERTICAL
-        val adTile = FrameLayout(a)
-        adTile.background = ui.round(ui.withAlpha(pal.accent, 38), 14)
-        adTile.addView(
-            ui.ic(Icons.CHECK, pal.accent),
-            FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER)
-        )
-        val adTp = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))
-        adTp.marginEnd = ui.dp(12)
-        ad.addView(adTile, adTp)
-        val adTexts = LinearLayout(a)
-        adTexts.orientation = LinearLayout.VERTICAL
-        adTexts.addView(ui.tv("أذكار الصباح والمساء", 19f, pal.text, true))
-        adTexts.addView(ui.note(AdhkarPage.summary(a)))
-        ad.addView(adTexts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val adArrow = ui.ic(Icons.CHEVRON, pal.sub)
-        adArrow.rotation = 90f
-        ad.addView(adArrow, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
-        ui.ripple(ad)
-        ad.setOnClickListener { a.openSub(AdhkarPage.build(a)) }
-        root.addView(ad, ui.lp(14))
+        root.addView(HomeWird.build(a), ui.lp(14))
+        root.addView(HomeAdhkar.build(a), ui.lp(14))
 
         // ------------------------------------------------ streak
         val sc = StatsPage.streakCard(a)
