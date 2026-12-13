@@ -4,6 +4,7 @@ plugins {
 }
 
 def ksPath = System.getenv("KEYSTORE_PATH")
+def runNum = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 
 android {
     namespace 'com.zikr.counter'
@@ -13,8 +14,8 @@ android {
         applicationId "com.zikr.counter"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode runNum
+        versionName "1.0." + runNum
     }
 
     signingConfigs {
