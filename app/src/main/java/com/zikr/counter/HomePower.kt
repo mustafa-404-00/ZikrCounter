@@ -12,16 +12,15 @@ object HomePower {
     fun build(a: MainActivity): View {
         val ui = a.ui
         val pal = ui.pal
+        if (a.prefs.getBoolean(Keys.PAUSED, false)) Prefs.setBool(a, Keys.PAUSED, false)
+
         val wrap = LinearLayout(a)
         wrap.orientation = LinearLayout.VERTICAL
 
         val ctl = LinearLayout(a)
         ctl.orientation = LinearLayout.HORIZONTAL
         ctl.gravity = Gravity.CENTER_VERTICAL
-        val cg = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(pal.accent, pal.accent2)
-        )
+        val cg = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(pal.accent, pal.accent2))
         cg.cornerRadius = ui.dp(28).toFloat()
         ctl.background = cg
         if (!ui.dark) ctl.elevation = ui.dp(3).toFloat()
@@ -35,10 +34,9 @@ object HomePower {
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
         val soft = ui.withAlpha(pal.onAccent, 215)
-        val hi = ui.tv("عداد الأذكار", 13.5f, soft, false)
         val status = ui.tv("", 22f, pal.onAccent, true)
         val hint = ui.tv("", 13f, soft, false)
-        texts.addView(hi)
+        texts.addView(ui.tv("عداد الأذكار", 13.5f, soft, false))
         texts.addView(status, ui.lp(2))
         texts.addView(hint, ui.lp(2))
         val tpar = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -58,7 +56,12 @@ object HomePower {
 
         applyState()
         power.setOnClickListener {
-            if (OverlayService.instance != null) a.stopOverlay() else a.startOverlay()
+            if (OverlayService.instance != null) {
+                a.stopOverlay()
+            } else {
+                Prefs.setBool(a, Keys.PAUSED, false)
+                a.startOverlay()
+            }
             power.postDelayed({ applyState() }, 500)
             power.postDelayed({ applyState() }, 1500)
         }
