@@ -1,5 +1,6 @@
 package com.zikr.counter
 
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -12,13 +13,12 @@ object HomeAdhkar {
 
     private fun mini(a: MainActivity, label: String, st: Pair<Int, Int>): LinearLayout {
         val ui = a.ui
-        val pal = ui.pal
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
         val ratio = if (st.second == 0) 0f else st.first.toFloat() / st.second
-        box.addView(ui.tv(label + "  " + st.first + "/" + st.second, 12.5f, ui.withAlpha(pal.onAccent, 215), false))
+        box.addView(ui.tv(label + "  " + st.first + "/" + st.second, 12.5f, ui.withAlpha(Color.WHITE, 215), false))
         box.addView(
-            LineBar(a, ratio, ui.withAlpha(pal.onAccent, 70), pal.onAccent),
+            LineBar(a, ratio, ui.withAlpha(Color.WHITE, 70), Color.WHITE),
             ui.lp(5, ui.dp(6))
         )
         return box
@@ -26,21 +26,18 @@ object HomeAdhkar {
 
     fun build(a: MainActivity): View {
         val ui = a.ui
-        val pal = ui.pal
 
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        val g = GradientDrawable(GradientDrawable.Orientation.TR_BL, intArrayOf(pal.accent, pal.accent2))
-        g.cornerRadius = ui.dp(28).toFloat()
-        row.background = g
-        if (!ui.dark) row.elevation = ui.dp(3).toFloat()
+        row.background = SkyDrawable(SkyPhase.now(a), 3, ui.d, ui.dp(28).toFloat())
+        row.elevation = ui.dp(3).toFloat()
         row.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
 
         val mark = FrameLayout(a)
         val bg = GradientDrawable()
         bg.shape = GradientDrawable.OVAL
-        bg.setColor(pal.onAccent)
+        bg.setColor(Color.WHITE)
         mark.background = bg
         val em = TextView(a)
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -58,7 +55,7 @@ object HomeAdhkar {
 
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
-        texts.addView(ui.tv("أذكار الصباح والمساء", 19f, pal.onAccent, true))
+        texts.addView(ui.tv("أذكار الصباح والمساء", 19f, Color.WHITE, true))
         val bars = LinearLayout(a)
         bars.orientation = LinearLayout.HORIZONTAL
         val b1 = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -71,7 +68,7 @@ object HomeAdhkar {
         lp.marginStart = ui.dp(16)
         row.addView(texts, lp)
 
-        val arrow = ui.ic(Icons.CHEVRON, pal.onAccent)
+        val arrow = ui.ic(Icons.CHEVRON, Color.WHITE)
         arrow.rotation = 90f
         row.addView(arrow, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
 
