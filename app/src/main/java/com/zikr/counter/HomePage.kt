@@ -30,6 +30,7 @@ object HomePage {
         val prefs = a.prefs
         val pal = ui.pal
         Counters.ensure(a)
+        if (prefs.getBoolean(AK.ON, false)) AdhanService.sync(a)
         val root = ui.pageRoot()
 
         // ------------------------------------------------ control card
@@ -136,6 +137,26 @@ object HomePage {
         val todayNote = if (today >= min) "ما شاء الله، كمّلت وردك 🎉" else "فاضل " + (min - today) + " عدّة وتكمّل وردك"
         tc.addView(ui.note(todayNote), ui.lp(8))
         root.addView(tc, ui.lp(14))
+
+        // ------------------------------------------------ prayer
+        val ah = ui.card()
+        val nowMs = System.currentTimeMillis()
+        val nx = AdhanSchedule.next(a, nowMs)
+        val adhanOn = prefs.getBoolean(AK.ON, false)
+        ah.addView(ui.tv("الصلاة القادمة", 19f, pal.text, true))
+        ah.addView(
+            ui.tv(
+                AdhanSchedule.label(a, nx.first, nx.second) + "  " + AdhanSchedule.clock(a, nx.second),
+                24f, pal.accent, true
+            ),
+            ui.lp(6)
+        )
+        val ahNote = "باقي " + AdhanSchedule.remain(nx.second - nowMs) +
+                (if (adhanOn) "" else " • الأذان التلقائي متوقف، اضغط للتفعيل")
+        ah.addView(ui.note(ahNote), ui.lp(4))
+        ui.ripple(ah)
+        ah.setOnClickListener { a.openSub(AdhanPage.build(a)) }
+        root.addView(ah, ui.lp(14))
 
         // ------------------------------------------------ adhkar
         val ad = ui.card()
