@@ -40,14 +40,33 @@ object AdhanNotif {
         return PendingIntent.getActivity(c, 51, Intent(c, MainActivity::class.java), f)
     }
 
+    // all of today's times, 2 per line; ✓ = passed, ◀ = next
+    private fun lines(c: Context, now: Long, nxIdx: Int, nxAt: Long): String {
+        val t = AdhanCfg.times(c, 0)
+        val sb = StringBuilder()
+        for (i in 0 until 6) {
+            val at = if (i == nxIdx) nxAt else t[i]
+            val mark = if (i == nxIdx) "◀ " else if (t[i] <= now) "✓ " else ""
+            sb.append(mark)
+            sb.append(AdhanSchedule.label(c, i, at))
+            sb.append(" ")
+            sb.append(AdhanSchedule.clock(c, at))
+            sb.append(if (i % 2 == 1) "\n" else "   |   ")
+        }
+        return sb.toString().trim()
+    }
+
     fun bar(c: Context): Notification {
         val now = System.currentTimeMillis()
         val nx = AdhanSchedule.next(c, now)
         val name = AdhanSchedule.label(c, nx.first, nx.second)
+        val style = Notification.BigTextStyle().bigText(lines(c, now, nx.first, nx.second))
         return builder(c, CH_BAR)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("الصلاة القادمة: " + name + "  " + AdhanSchedule.clock(c, nx.second))
             .setContentText("باقي " + AdhanSchedule.remain(nx.second - now))
+            .setSubText(AdhanCfg.place(c).name)
+            .setStyle(style)
             .setContentIntent(open(c))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
