@@ -1,15 +1,13 @@
 package com.zikr.counter
 
 import android.content.pm.PackageManager
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import java.util.Date
 import java.util.Locale
 
@@ -26,6 +24,18 @@ object AdhanHero {
             f.format(Date()) + " هـ"
         } catch (e: Throwable) {
             ""
+        }
+    }
+
+    private fun phase(a: MainActivity, now: Long): Int {
+        val t = AdhanCfg.times(a, 0)
+        return when {
+            now < t[0] -> 0
+            now < t[1] -> 1
+            now < t[3] -> 2
+            now < t[4] -> 3
+            now < t[5] -> 4
+            else -> 0
         }
     }
 
@@ -51,87 +61,29 @@ object AdhanHero {
         a.closeSub()
     }
 
-    private class Chips(val a: MainActivity) {
-        val ui = a.ui
-        val pal = ui.pal
-        val row = LinearLayout(a)
-        val boxes = ArrayList<LinearLayout>()
-        val nm = ArrayList<TextView>()
-        val tm = ArrayList<TextView>()
-        val ap = ArrayList<TextView>()
-
-        init {
-            row.orientation = LinearLayout.HORIZONTAL
-            for (k in AdhanSchedule.prayers.indices) {
-                val c = LinearLayout(a)
-                c.orientation = LinearLayout.VERTICAL
-                c.gravity = Gravity.CENTER
-                c.setPadding(ui.dp(2), ui.dp(10), ui.dp(2), ui.dp(10))
-                val n = ui.tv("", 12f, pal.onAccent, false)
-                val t = ui.tv("", 14.5f, pal.onAccent, true)
-                val p = ui.tv("", 10.5f, pal.onAccent, false)
-                c.addView(n)
-                c.addView(t)
-                c.addView(p)
-                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                lp.marginStart = ui.dp(3)
-                lp.marginEnd = ui.dp(3)
-                row.addView(c, lp)
-                boxes.add(c)
-                nm.add(n)
-                tm.add(t)
-                ap.add(p)
-            }
-        }
-
-        fun paint(nxIdx: Int, nxAt: Long, now: Long) {
-            val t = AdhanCfg.times(a, 0)
-            for (k in AdhanSchedule.prayers.indices) {
-                val i = AdhanSchedule.prayers[k]
-                val isNext = i == nxIdx
-                val at = if (isNext) nxAt else t[i]
-                val parts = AdhanSchedule.clock(a, at).split(" ")
-                nm[k].text = AdhanSchedule.label(a, i, at)
-                tm[k].text = parts[0]
-                ap[k].text = if (parts.size > 1) parts[1] else ""
-                val past = !isNext && t[i] <= now
-                val fg = when {
-                    isNext -> pal.accent
-                    past -> ui.withAlpha(pal.onAccent, 150)
-                    else -> pal.onAccent
-                }
-                nm[k].setTextColor(fg)
-                tm[k].setTextColor(fg)
-                ap[k].setTextColor(fg)
-                val bg = if (isNext) pal.onAccent else ui.withAlpha(pal.onAccent, if (past) 22 else 40)
-                boxes[k].background = ui.round(bg, 16)
-            }
-        }
-    }
-
     fun build(a: MainActivity): View {
         val ui = a.ui
-        val pal = ui.pal
-        val soft = ui.withAlpha(pal.onAccent, 215)
-        val wrapH = LinearLayout.LayoutParams.WRAP_CONTENT
+        val soft = ui.withAlpha(Color.WHITE, 215)
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        val now0 = System.currentTimeMillis()
+        val on = a.prefs.getBoolean(AK.ON, false)
 
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
-        val g = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(pal.accent, pal.accent2))
-        g.cornerRadius = ui.dp(32).toFloat()
-        box.background = g
-        if (!ui.dark) box.elevation = ui.dp(4).toFloat()
+        val ground = ui.dp(if (on) 104 else 170).toFloat()
+        box.background = MosqueDrawable(phase(a, now0), ground, ui.d, ui.dp(32).toFloat())
+        box.elevation = ui.dp(4).toFloat()
         box.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(18))
         box.setOnClickListener { a.openSub(AdhanPage.build(a)) }
 
         val top = LinearLayout(a)
         top.orientation = LinearLayout.HORIZONTAL
-        top.addView(ui.tv(AdhanCfg.place(a).name, 14f, soft, false), LinearLayout.LayoutParams(0, wrapH, 1f))
+        top.addView(ui.tv(AdhanCfg.place(a).name, 14f, soft, false), LinearLayout.LayoutParams(0, wrap, 1f))
         top.addView(ui.tv(hijri(), 13.5f, soft, false))
         box.addView(top)
 
-        val name = ui.tv("", 30f, pal.onAccent, true)
-        val cd = ui.tv("", 46f, pal.onAccent, true)
+        val name = ui.tv("", 30f, Color.WHITE, true)
+        val cd = ui.tv("", 46f, Color.WHITE, true)
         val note = ui.tv("", 13.5f, soft, false)
         box.addView(ui.tv("الصلاة القادمة", 13.5f, soft, false), ui.lp(14))
         box.addView(name, ui.lp(2))
@@ -139,19 +91,19 @@ object AdhanHero {
         box.addView(note, ui.lp(2))
 
         val track = FrameLayout(a)
-        track.background = ui.round(ui.withAlpha(pal.onAccent, 70), 4)
+        track.background = ui.round(ui.withAlpha(Color.WHITE, 70), 4)
         val fill = View(a)
-        fill.background = ui.round(pal.onAccent, 4)
+        fill.background = ui.round(Color.WHITE, 4)
         track.addView(fill, FrameLayout.LayoutParams(0, ui.dp(6)))
         box.addView(track, ui.lp(12, ui.dp(6)))
 
-        val chips = Chips(a)
-        box.addView(chips.row, ui.lp(16))
+        val chips = AdhanChips(a)
+        box.addView(chips.row, ui.lp(54))
 
-        if (!a.prefs.getBoolean(AK.ON, false)) {
+        if (!on) {
             val b = ui.btn("فعّل الأذان التلقائي", 0)
-            b.background = ui.round(pal.onAccent, 16)
-            b.setTextColor(pal.accent)
+            b.background = ui.round(Color.WHITE, 16)
+            b.setTextColor(Color.parseColor("#0F2A52"))
             b.setOnClickListener { enable(a) }
             box.addView(b, ui.lp(14, ui.dp(50)))
         }
