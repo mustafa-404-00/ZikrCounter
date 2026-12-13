@@ -8,36 +8,10 @@ import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import java.util.Date
-import java.util.Locale
 
 object AdhanHero {
 
     private fun two(n: Long): String = if (n < 10) "0" + n else n.toString()
-
-    private fun hijri(): String {
-        return try {
-            val cal = android.icu.util.IslamicCalendar()
-            cal.calculationType = android.icu.util.IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
-            val f = android.icu.text.SimpleDateFormat("d MMMM y", Locale("ar"))
-            f.calendar = cal
-            f.format(Date()) + " هـ"
-        } catch (e: Throwable) {
-            ""
-        }
-    }
-
-    private fun phase(a: MainActivity, now: Long): Int {
-        val t = AdhanCfg.times(a, 0)
-        return when {
-            now < t[0] -> 0
-            now < t[1] -> 1
-            now < t[3] -> 2
-            now < t[4] -> 3
-            now < t[5] -> 4
-            else -> 0
-        }
-    }
 
     private fun prev(a: MainActivity, now: Long): Long {
         var best = now - 6 * 3600000L
@@ -65,21 +39,21 @@ object AdhanHero {
         val ui = a.ui
         val soft = ui.withAlpha(Color.WHITE, 215)
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
-        val now0 = System.currentTimeMillis()
         val on = a.prefs.getBoolean(AK.ON, false)
 
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
         val ground = ui.dp(if (on) 104 else 170).toFloat()
-        box.background = MosqueDrawable(phase(a, now0), ground, ui.d, ui.dp(32).toFloat())
+        box.background = MosqueDrawable(SkyPhase.now(a), ground, ui.d, ui.dp(32).toFloat())
         box.elevation = ui.dp(4).toFloat()
         box.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(18))
         box.setOnClickListener { a.openSub(AdhanPage.build(a)) }
 
         val top = LinearLayout(a)
         top.orientation = LinearLayout.HORIZONTAL
-        top.addView(ui.tv(AdhanCfg.place(a).name, 14f, soft, false), LinearLayout.LayoutParams(0, wrap, 1f))
-        top.addView(ui.tv(hijri(), 13.5f, soft, false))
+        top.addView(ui.tv(Hijri.today(a), 13.5f, soft, false))
+        top.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+        top.addView(ui.tv(AdhanCfg.place(a).name, 14f, soft, false))
         box.addView(top)
 
         val name = ui.tv("", 30f, Color.WHITE, true)
