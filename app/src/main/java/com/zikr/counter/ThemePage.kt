@@ -145,7 +145,7 @@ object SettingsPage {
                 tg.cornerRadius = ui.dp(18).toFloat()
                 tile.background = tg
                 tile.addView(
-                    ui.ic(Icons.MOON, ui.pal.onAccent),
+                    ui.ic(Icons2.MOON, ui.pal.onAccent),
                     FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER)
                 )
                 head.addView(tile, LinearLayout.LayoutParams(ui.dp(58), ui.dp(58)))
@@ -175,7 +175,7 @@ object SettingsPage {
                     ui.lp(14)
                 )
 
-                b.addView(feature(a, Icons.MOON, "مواقيت صلاة وأذان وتاريخ هجري"), ui.lp(16))
+                b.addView(feature(a, Icons2.MOON, "مواقيت صلاة وأذان وتاريخ هجري"), ui.lp(16))
                 b.addView(feature(a, Icons.WAVE, "أذكار صباح ومساء وأذكار تضيفها بنفسك"), ui.lp(10))
                 b.addView(feature(a, Icons.TARGET, "دايرة عائمة قابلة للتخصيص بالكامل"), ui.lp(10))
                 b.addView(feature(a, Icons2.FLAME, "أهداف وسلسلة يومية وإحصائيات تفصيلية"), ui.lp(10))
