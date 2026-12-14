@@ -206,6 +206,59 @@ object SoundPage {
                 val add = ui.btn("+  إضافة ملف صوتي", 0)
                 add.setOnClickListener { a.pickFile(101, "audio/*") }
                 b.addView(add, ui.lp(14, ui.dp(50)))
+
+                b.addView(
+                    ui.tv("الصلاة على النبي ﷺ — نزّل بضغطة ⬇", 15.5f, ui.pal.text, true),
+                    ui.lp(18)
+                )
+                b.addView(
+                    ui.note("دوسة واحدة على أي صوت وينزل على طول ويبقى هو صوت التذكير."),
+                    ui.lp(4)
+                )
+                val have = sounds.map { it.second }.toSet()
+                for (cat in Sounds.catalog) {
+                    val downloaded = have.contains(cat.name)
+                    val r = LinearLayout(a)
+                    r.orientation = LinearLayout.HORIZONTAL
+                    r.gravity = Gravity.CENTER_VERTICAL
+                    r.background = ui.round(ui.pal.chip, 16)
+                    r.setPadding(ui.dp(14), ui.dp(10), ui.dp(10), ui.dp(10))
+                    val texts = LinearLayout(a)
+                    texts.orientation = LinearLayout.VERTICAL
+                    texts.addView(ui.tv(cat.name, 15f, ui.pal.text, false))
+                    texts.addView(ui.note(cat.sub))
+                    r.addView(
+                        texts,
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    )
+                    val btn = ui.tv(
+                        if (downloaded) "✓ موجود" else "⬇ تنزيل",
+                        13.5f, if (downloaded) ui.pal.sub else ui.pal.onAccent, true
+                    )
+                    btn.background = ui.round(
+                        if (downloaded) ui.withAlpha(ui.pal.accent, 30) else ui.pal.accent, 999
+                    )
+                    btn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
+                    r.addView(btn)
+                    if (!downloaded) {
+                        ui.ripple(r)
+                        r.setOnClickListener {
+                            btn.text = "بنزّل..."
+                            r.isClickable = false
+                            Toast.makeText(a, "بنزّل الصوت...", Toast.LENGTH_SHORT).show()
+                            Sounds.addUrl(a, cat.name, cat.url) { ok ->
+                                val msg = if (ok) {
+                                    "تم، وبقى هو صوت التذكير ﷺ"
+                                } else {
+                                    "التنزيل فشل، اتأكد من النت"
+                                }
+                                Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
+                                a.recreate()
+                            }
+                        }
+                    }
+                    b.addView(r, ui.lp(8))
+                }
                 ui.addSwitch(
                     b, "تبديل بين الأصوات", "كل مرة يشتغل صوت من المكتبة بالترتيب",
                     prefs.getBoolean(Keys.SND_ROT, false)

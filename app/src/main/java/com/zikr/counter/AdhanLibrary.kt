@@ -99,6 +99,44 @@ object AdhanLibrary {
         box.addView(r, ui.lp(8))
     }
 
+    private fun catalogRow(
+        a: MainActivity, box: LinearLayout, cat: AdhanSounds.Cat,
+        downloaded: Boolean, refresh: () -> Unit
+    ) {
+        val ui = a.ui
+        val r = LinearLayout(a)
+        r.orientation = LinearLayout.HORIZONTAL
+        r.gravity = android.view.Gravity.CENTER_VERTICAL
+        r.background = ui.round(ui.pal.chip, 16)
+        r.setPadding(ui.dp(14), ui.dp(10), ui.dp(10), ui.dp(10))
+        val texts = LinearLayout(a)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.addView(ui.tv(cat.name, 15.5f, ui.pal.text, false))
+        if (cat.sub.isNotEmpty()) texts.addView(ui.note(cat.sub))
+        r.addView(
+            texts,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val btn = ui.tv(
+            if (downloaded) "✓ موجود" else "⬇ تنزيل",
+            13.5f, if (downloaded) ui.pal.sub else ui.pal.onAccent, true
+        )
+        btn.background = ui.round(
+            if (downloaded) ui.withAlpha(ui.pal.accent, 30) else ui.pal.accent, 999
+        )
+        btn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
+        r.addView(btn)
+        if (!downloaded) {
+            ui.ripple(r)
+            r.setOnClickListener {
+                btn.text = "بنزّل..."
+                r.isClickable = false
+                download(a, cat.name, cat.url, refresh)
+            }
+        }
+        box.addView(r, ui.lp(8))
+    }
+
     fun build(a: MainActivity, refresh: () -> Unit): LinearLayout {
         val ui = a.ui
         val items = AdhanSounds.list(a)
@@ -111,15 +149,18 @@ object AdhanLibrary {
             phone.setOnClickListener { a.pickFile(108, "audio/*") }
             box.addView(phone, ui.lp(14, ui.dp(50)))
 
-            val cat = ui.btn("تنزيل من القايمة", 1)
-            cat.setOnClickListener {
-                val cs = AdhanSounds.catalog
-                val names = Array<CharSequence>(cs.size) { cs[it].name }
-                ui.dialog().setTitle("اختار الأذان").setItems(names) { _, w ->
-                    download(a, cs[w].name, cs[w].url, refresh)
-                }.show()
+            box.addView(
+                ui.tv("نزّل أذان بصوت تحبه ⬇", 15.5f, ui.pal.text, true),
+                ui.lp(18)
+            )
+            box.addView(
+                ui.note("دوسة واحدة على أي صوت وينزل على طول ويتضاف لمكتبتك."),
+                ui.lp(4)
+            )
+            val have = items.map { it.second }.toSet()
+            for (cat in AdhanSounds.catalog) {
+                catalogRow(a, box, cat, have.contains(cat.name), refresh)
             }
-            box.addView(cat, ui.lp(8, ui.dp(50)))
 
             val url = ui.btn("إضافة من رابط", 1)
             url.setOnClickListener { urlDialog(a, refresh) }
