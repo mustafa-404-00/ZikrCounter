@@ -203,6 +203,7 @@ object AdhkarPage {
                 val c = gc(d.id)
                 if (c < d.count) {
                     AdhkarStore.setC(a, session, d.id, c + 1)
+                    a.skyBurstFrom(card)
                     AdhkarStore.buzz(a, if (c + 1 >= d.count) 3 else 1)
                     paint()
                     refreshHeader()
