@@ -35,6 +35,15 @@ android {
                 signingConfig signingConfigs.fixed
             }
         }
+        // What users install: not debuggable, signed with the same key so
+        // it updates the existing app in place.
+        release {
+            if (ksPath) {
+                signingConfig signingConfigs.fixed
+            }
+            minifyEnabled false
+            shrinkResources false
+        }
     }
 
     compileOptions {

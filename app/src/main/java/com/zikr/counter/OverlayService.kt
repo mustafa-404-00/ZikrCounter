@@ -80,14 +80,8 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    fun isCircleVisible(): Boolean = attached
-
-    fun countFromKey() {
+    fun countFromWidget() {
         handler.post { addOne() }
-    }
-
-    fun undoFromKey() {
-        handler.post { undo() }
     }
 
     fun celebrate(flags: Int) {
