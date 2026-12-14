@@ -1,0 +1,17 @@
+# Signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+
+# Local machine config
+local.properties
+.idea/
+*.iml
+
+# Build output
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+captures/

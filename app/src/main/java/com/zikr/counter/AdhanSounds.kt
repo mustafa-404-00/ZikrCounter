@@ -89,9 +89,16 @@ object AdhanSounds {
     }
 
     fun addUrl(c: Context, name: String, url: String, done: (Boolean) -> Unit) {
+        // Only encrypted downloads, so a pasted link cannot be intercepted
+        // or silently replaced on the network.
+        if (!url.startsWith("https://")) {
+            done(false)
+            return
+        }
         val app = c.applicationContext
         Thread {
             var ok = false
+            var dest: File? = null
             try {
                 val idx = Prefs.of(app).getInt(AK.SND_NEXT, 0)
                 val con = URL(url).openConnection() as HttpURLConnection
@@ -99,19 +106,32 @@ object AdhanSounds {
                 con.readTimeout = 30000
                 con.setRequestProperty("User-Agent", "Mozilla/5.0")
                 if (con.responseCode == 200) {
-                    val dest = file(app, idx)
-                    val out = FileOutputStream(dest)
-                    con.inputStream.copyTo(out)
-                    out.close()
-                    if (dest.length() > 20000L) {
+                    val d = file(app, idx)
+                    dest = d
+                    // Cap the download so a bad link cannot fill the storage.
+                    var total = 0L
+                    con.inputStream.use { ins ->
+                        FileOutputStream(d).use { out ->
+                            val buf = ByteArray(8192)
+                            while (true) {
+                                val n = ins.read(buf)
+                                if (n < 0) break
+                                total += n
+                                if (total > 60_000_000L) throw Exception("file too large")
+                                out.write(buf, 0, n)
+                            }
+                        }
+                    }
+                    if (d.length() > 20000L) {
                         save(app, idx, name)
                         ok = true
                     } else {
-                        dest.delete()
+                        d.delete()
                     }
                 }
                 con.disconnect()
             } catch (e: Exception) {
+                dest?.delete()
             }
             Handler(Looper.getMainLooper()).post { done(ok) }
         }.start()

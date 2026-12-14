@@ -110,6 +110,7 @@ object Fonts {
     }
 
     private fun fetch(url: String, dest: File): Boolean {
+        val tmp = File(dest.parentFile, dest.name + ".tmp")
         return try {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 15000
@@ -119,9 +120,19 @@ object Fonts {
                 conn.disconnect()
                 false
             } else {
-                val tmp = File(dest.parentFile, dest.name + ".tmp")
+                // Cap the download so a bad response cannot fill the storage.
+                var total = 0L
                 conn.inputStream.use { ins ->
-                    FileOutputStream(tmp).use { out -> ins.copyTo(out) }
+                    FileOutputStream(tmp).use { out ->
+                        val buf = ByteArray(8192)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 15_000_000L) throw Exception("file too large")
+                            out.write(buf, 0, n)
+                        }
+                    }
                 }
                 conn.disconnect()
                 if (tmp.length() < 10000L) {
@@ -133,6 +144,7 @@ object Fonts {
                 }
             }
         } catch (e: Exception) {
+            tmp.delete()
             false
         }
     }

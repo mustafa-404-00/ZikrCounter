@@ -1,8 +1,6 @@
 package com.zikr.counter
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,8 +9,6 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
-import android.os.Build
-import android.provider.Settings
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -194,20 +190,6 @@ object Fx {
             }
             cur.progress = prog
             cur.invalidateSelf()
-        }
-    }
-}
-
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        val p = Prefs.of(context)
-        if (!p.getBoolean(K2.BOOT, false)) return
-        if (!Settings.canDrawOverlays(context)) return
-        try {
-            val i = Intent(context, OverlayService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
-        } catch (e: Exception) {
         }
     }
 }
