@@ -133,20 +133,54 @@ object SettingsPage {
                 } catch (e: Exception) {
                     "1.0"
                 }
-                b.addView(ui.tv("عدّاد الأذكار", 26f, ui.pal.text, true), ui.lp(4))
-                b.addView(ui.note("الإصدار " + ver), ui.lp(2))
+                // header: icon tile + name + version
+                val head = LinearLayout(a)
+                head.orientation = LinearLayout.HORIZONTAL
+                head.gravity = Gravity.CENTER_VERTICAL
+                val tile = FrameLayout(a)
+                val tg = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(ui.pal.accent, ui.pal.accent2)
+                )
+                tg.cornerRadius = ui.dp(18).toFloat()
+                tile.background = tg
+                tile.addView(
+                    ui.ic(Icons.MOON, ui.pal.onAccent),
+                    FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER)
+                )
+                head.addView(tile, LinearLayout.LayoutParams(ui.dp(58), ui.dp(58)))
+                val titles = LinearLayout(a)
+                titles.orientation = LinearLayout.VERTICAL
+                val tp = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+                tp.marginStart = ui.dp(14)
+                titles.addView(ui.tv("يقين", 30f, ui.pal.text, true))
+                titles.addView(ui.note("رفيقك اليومي للذكر والصلاة"))
+                head.addView(titles, tp)
+                val verChip = ui.tv("الإصدار " + ver, 12.5f, ui.pal.accent, true)
+                verChip.background = ui.round(ui.withAlpha(ui.pal.accent, 30), 999)
+                verChip.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
+                head.addView(verChip)
+                b.addView(head, ui.lp(6))
+
                 b.addView(
                     ui.tv(
-                        "رفيقك اليومي للمداومة على الذكر. دايرة عائمة أنيقة تظهر فوق جميع التطبيقات وتحسب أذكارك بلمسة واحدة، مع أهداف وسلسلة يومية وإحصائيات دقيقة تحفّزك على الاستمرار، وتذكير صوتي بملفاتك الخاصة يعمل في الخلفية وفق جدول تحدده بنفسك. مصمّم ليكون خفيفاً وسريعاً وقابلاً للتخصيص بالكامل.",
+                        "يقين يجمع لك مواقيت الصلاة والأذان، وأذكار الصباح والمساء، " +
+                            "ودايرة عدّ عائمة أنيقة تظهر فوق تطبيقاتك وتحسب أذكارك بلمسة واحدة، " +
+                            "مع أهداف وسلسلة يومية وإحصائيات تحفّزك على المداومة، وتذكير صوتي بملفاتك الخاصة. " +
+                            "وكل ده بثيمات حية بتتفاعل مع وقتك وذكرك، ومن غير إعلانات أو تتبّع: بياناتك على جهازك وبس.",
                         14.5f, ui.pal.text, false
                     ),
-                    ui.lp(12)
+                    ui.lp(14)
                 )
 
-                b.addView(feature(a, Icons.TARGET, "دايرة عائمة قابلة للتخصيص بالكامل"), ui.lp(16))
-                b.addView(feature(a, Icons2.CLOCK, "تذكير صوتي مستقل بجدول ووضع نوم"), ui.lp(10))
+                b.addView(feature(a, Icons.MOON, "مواقيت صلاة وأذان وتاريخ هجري"), ui.lp(16))
+                b.addView(feature(a, Icons.WAVE, "أذكار صباح ومساء وأذكار تضيفها بنفسك"), ui.lp(10))
+                b.addView(feature(a, Icons.TARGET, "دايرة عائمة قابلة للتخصيص بالكامل"), ui.lp(10))
                 b.addView(feature(a, Icons2.FLAME, "أهداف وسلسلة يومية وإحصائيات تفصيلية"), ui.lp(10))
-                b.addView(feature(a, Icons.EYE, "إخفاء تلقائي في الألعاب والتطبيقات"), ui.lp(10))
+                b.addView(feature(a, Icons.DROP, "ثيمات حية، أولها سماء الصلاة"), ui.lp(10))
+                b.addView(feature(a, Icons.EYE, "خصوصية كاملة: لا إعلانات ولا تتبّع"), ui.lp(10))
 
                 val dev = LinearLayout(a)
                 dev.orientation = LinearLayout.VERTICAL
@@ -154,6 +188,10 @@ object SettingsPage {
                 dev.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
                 dev.addView(ui.note("تصميم وتطوير"))
                 dev.addView(ui.tv("Mustafa Mahmoud", 24f, ui.pal.accent, true), ui.lp(2))
+                dev.addView(
+                    ui.note("طُوّر بعناية ليكون رفيقًا هادئًا لذكرك وصلاتك كل يوم"),
+                    ui.lp(4)
+                )
                 b.addView(dev, ui.lp(18))
 
                 val dua = LinearLayout(a)
@@ -164,8 +202,18 @@ object SettingsPage {
                 val hp = LinearLayout.LayoutParams(ui.dp(26), ui.dp(26))
                 hp.marginEnd = ui.dp(12)
                 dua.addView(ui.ic(Icons.HEART, ui.pal.accent), hp)
+                val duaText = LinearLayout(a)
+                duaText.orientation = LinearLayout.VERTICAL
+                duaText.addView(ui.tv("لا تنسونا من صالح دعائكم", 16f, ui.pal.text, true))
+                duaText.addView(
+                    ui.note(
+                        "اللهم اجعل هذا العمل خالصًا لوجهك الكريم، وانفع به كل من استخدمه. " +
+                            "جزاكم الله خيرًا، وتقبّل منا ومنكم صالح الأعمال."
+                    ),
+                    ui.lp(4)
+                )
                 dua.addView(
-                    ui.tv("لا تنسونا من صالح دعائكم", 16f, ui.pal.text, true),
+                    duaText,
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 )
                 b.addView(dua, ui.lp(10))
