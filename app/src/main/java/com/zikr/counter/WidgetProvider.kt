@@ -25,7 +25,7 @@ class WidgetProvider : AppWidgetProvider() {
         if (intent.action == ACTION_TAP) {
             val svc = OverlayService.instance
             if (svc != null) {
-                svc.countFromKey()
+                svc.countFromWidget()
             } else {
                 Counting.bump(context, 1)
             }

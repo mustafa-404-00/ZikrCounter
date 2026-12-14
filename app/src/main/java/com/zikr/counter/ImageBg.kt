@@ -1,7 +1,6 @@
 package com.zikr.counter
 
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -16,7 +15,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -26,7 +24,6 @@ import java.io.FileOutputStream
 object K3 {
     const val BG_IMG = "bg_img"
     const val BG_DIM = "bg_dim"
-    const val VOL_COUNT = "vol_count"
 }
 
 object ImageBg {
@@ -164,13 +161,6 @@ object Fx2 {
 
 object ExtraCircle {
 
-    private fun keyServiceOn(c: Context): Boolean {
-        val s = Settings.Secure.getString(
-            c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        )
-        return s != null && s.contains(c.packageName + "/")
-    }
-
     fun addTo(a: MainActivity, root: LinearLayout) {
         val ui = a.ui
         val prefs = a.prefs
@@ -207,40 +197,6 @@ object ExtraCircle {
                     a.recreate()
                 }
                 b.addView(rm, ui.lp(12, ui.dp(50)))
-            }, ui.lp(12)
-        )
-
-        root.addView(
-            ui.group(Icons.WAVE, "العد بأزرار الصوت", "رفع الصوت = عدّة، خفض الصوت = تراجع", false) { b ->
-                val on = keyServiceOn(a)
-                b.addView(
-                    ui.note(if (on) "✅ خدمة أزرار الصوت شغالة" else "⚠️ خدمة أزرار الصوت مش مفعّلة"),
-                    ui.lp(4)
-                )
-                ui.addSwitch(
-                    b, "تفعيل العد بأزرار الصوت", "شغّال والدايرة ظاهرة بس، ولما تختفي الأزرار ترجع طبيعية",
-                    prefs.getBoolean(K3.VOL_COUNT, false)
-                ) { v -> Prefs.setBool(a, K3.VOL_COUNT, v) }
-                val acc = ui.btn("فتح إعدادات إمكانية الوصول", 0)
-                acc.setOnClickListener {
-                    try {
-                        a.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    } catch (e: Exception) {
-                    }
-                }
-                b.addView(acc, ui.lp(10, ui.dp(50)))
-                b.addView(
-                    ui.note("1) ادخل «التطبيقات المثبّتة» وشغّل «عداد الأذكار - أزرار الصوت»"),
-                    ui.lp(12)
-                )
-                b.addView(
-                    ui.note("2) لو الخيار رمادي: من معلومات التطبيق دوس ⋮ واختار «السماح بالإعدادات المقيّدة»، وارجع شغّله"),
-                    ui.lp(6)
-                )
-                b.addView(
-                    ui.note("3) لو أوبو قفلت الخدمة: استثني التطبيق من توفير البطارية من صفحة الذكر"),
-                    ui.lp(6)
-                )
             }, ui.lp(12)
         )
 
