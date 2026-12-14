@@ -40,6 +40,22 @@ object Themes {
         return Color.HSVToColor(floatArrayOf(hh, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)))
     }
 
+    /** Glass palette used over the living Prayer Sky background. */
+    fun skyPal(): Pal = Pal(
+        "Prayer Sky", true,
+        Color.parseColor("#0A1430"),
+        Color.argb(148, 10, 18, 40),
+        Color.parseColor("#F7F0DC"),
+        Color.parseColor("#C9D4E8"),
+        Color.parseColor("#E6B94A"),
+        Color.parseColor("#F0A35E"),
+        Color.parseColor("#231600"),
+        Color.parseColor("#E6B94A"),
+        Color.parseColor("#101E42"),
+        Color.argb(96, 22, 36, 72),
+        Color.argb(72, 255, 255, 255)
+    )
+
     fun build(famIdx: Int, dark: Boolean, black: Boolean): Pal {
         val f = fams[famIdx.coerceIn(0, fams.size - 1)]
         val h = FloatArray(3)

@@ -24,8 +24,11 @@ class Ui(private val a: Activity) {
     private val p0 = Prefs.of(a)
     val d: Float = a.resources.displayMetrics.density
     val black: Boolean = p0.getInt(Keys.MODE, 0) == 3
-    val dark: Boolean = computeDark()
-    val pal: Pal = Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
+    /** Living theme: 0 = none, 1 = Prayer Sky. */
+    val living: Int = p0.getInt(Keys.LIVING, 0)
+    val dark: Boolean = living == 1 || computeDark()
+    val pal: Pal = if (living == 1) Themes.skyPal()
+    else Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
     val bodyFace: Typeface = Fonts.body(a) ?: Typeface.create("sans-serif", Typeface.NORMAL)
     val headFace: Typeface = Fonts.head(a) ?: Typeface.create("sans-serif-black", Typeface.NORMAL)
     private val boldFace: Typeface = Typeface.create(bodyFace, Typeface.BOLD)

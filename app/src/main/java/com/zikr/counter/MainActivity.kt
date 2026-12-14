@@ -35,6 +35,33 @@ class MainActivity : Activity() {
     var usageText: TextView? = null
     var homeHook: (() -> Unit)? = null
     private var subView: View? = null
+    private var skyView: PrayerSkyView? = null
+    private var lastCount = -1
+    private val countListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+            if (key == Keys.COUNT) {
+                val v = sp.getInt(Keys.COUNT, 0)
+                val sky = skyView
+                if (sky != null && lastCount >= 0 && v > lastCount && sky.width > 0) {
+                    sky.burst(
+                        sky.width * (0.3f + Math.random().toFloat() * 0.4f),
+                        sky.height * 0.42f
+                    )
+                }
+                lastCount = v
+            }
+        }
+
+    /** Golden star burst from the centre of a tapped card (Prayer Sky theme). */
+    fun skyBurstFrom(v: View) {
+        val sky = skyView ?: return
+        val loc = IntArray(2); v.getLocationOnScreen(loc)
+        val sloc = IntArray(2); sky.getLocationOnScreen(sloc)
+        sky.burst(
+            (loc[0] - sloc[0] + v.width / 2).toFloat(),
+            (loc[1] - sloc[1] + v.height / 2).toFloat()
+        )
+    }
     private var current = 0
 
     private val tabs = arrayOf("الرئيسية", "الدايرة", "الأهداف", "الذكر", "الإعدادات")
@@ -158,13 +185,38 @@ class MainActivity : Activity() {
         val pal = ui.pal
         applyChrome()
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(pal.bg)
-        root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        column.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val root: View
+        if (ui.living == 1) {
+            val frame = FrameLayout(this)
+            val sky = PrayerSkyView(this)
+            skyView = sky
+            frame.addView(
+                sky,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            frame.addView(
+                column,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            lastCount = prefs.getInt(Keys.COUNT, 0)
+            prefs.registerOnSharedPreferenceChangeListener(countListener)
+            root = frame
+        } else {
+            column.setBackgroundColor(pal.bg)
+            root = column
+        }
 
         content = FrameLayout(this)
-        root.addView(
+        column.addView(
             content,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
@@ -197,7 +249,7 @@ class MainActivity : Activity() {
             navIcons.add(iv)
             navLabels.add(lb)
         }
-        root.addView(
+        column.addView(
             nav,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

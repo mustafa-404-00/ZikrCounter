@@ -44,6 +44,20 @@ object SettingsPage {
                     Prefs.setInt(a, Keys.MODE, i)
                     a.recreate()
                 }
+                ui.addChoices(
+                    b, "الثيمات الحية", listOf("بدون", "سماء الصلاة 🌙"),
+                    prefs.getInt(Keys.LIVING, 0).coerceIn(0, 1)
+                ) { i ->
+                    Prefs.setInt(a, Keys.LIVING, i)
+                    a.recreate()
+                }
+                b.addView(
+                    ui.note(
+                        "سماء الصلاة: خلفية التطبيق سماء حية بتتغير مع مواقيت الصلاة، " +
+                            "وموضع الشمس أو القمر على القوس بيوريك تقدمك للصلاة الجاية، " +
+                            "وكل عدّة بتطلع نجوم دهبية. ألوان الثيم تحت بتشتغل لما الثيم الحي مقفول."
+                    ), ui.lp(8)
+                )
                 b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, false), ui.lp(16))
                 val cur = prefs.getInt(Keys.THEME, 0)
                 var row: LinearLayout? = null
