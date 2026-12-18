@@ -227,6 +227,26 @@ class CompanionOverlay(private val a: MainActivity) {
         }
     }
 
+    /** Ambient life: a gentle named animation every so often while
+     *  browsing, so the companion always feels present. */
+    private val ambientTick = object : Runnable {
+        override fun run() {
+            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow &&
+                bubbleWrap?.visibility != View.VISIBLE && !quietHours()
+            ) {
+                val idle = listOf(
+                    CompanionAnim.FLOAT, CompanionAnim.BREATHE,
+                    CompanionAnim.BLINK, CompanionAnim.TILT_RIGHT,
+                    CompanionAnim.TILT_LEFT, CompanionAnim.THINK_TILT,
+                    CompanionAnim.HOP_SMALL, CompanionAnim.PEEK_RIGHT,
+                    CompanionAnim.PEEK_LEFT, CompanionAnim.YAWN
+                )
+                playAnim(idle[rnd.nextInt(idle.size)])
+            }
+            handler.postDelayed(this, 9_000 + rnd.nextLong(8_000))
+        }
+    }
+
     private val wanderTick = object : Runnable {
         override fun run() {
             maybeWander()
@@ -892,26 +912,6 @@ class CompanionOverlay(private val a: MainActivity) {
         va.start()
         if (anim == CompanionAnim.HEARTS_JOY) burstHearts(big = false)
         if (anim == CompanionAnim.STARS_CELEBRATE) burstHearts(big = true)
-    }
-
-    /** Ambient life: a gentle named animation every so often while
-     *  browsing, so the companion always feels present. */
-    private val ambientTick = object : Runnable {
-        override fun run() {
-            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow &&
-                bubbleWrap?.visibility != View.VISIBLE && !quietHours()
-            ) {
-                val idle = listOf(
-                    CompanionAnim.FLOAT, CompanionAnim.BREATHE,
-                    CompanionAnim.BLINK, CompanionAnim.TILT_RIGHT,
-                    CompanionAnim.TILT_LEFT, CompanionAnim.THINK_TILT,
-                    CompanionAnim.HOP_SMALL, CompanionAnim.PEEK_RIGHT,
-                    CompanionAnim.PEEK_LEFT, CompanionAnim.YAWN
-                )
-                playAnim(idle[rnd.nextInt(idle.size)])
-            }
-            handler.postDelayed(this, 9_000 + rnd.nextLong(8_000))
-        }
     }
 
     // ---------- thought bubble ----------
