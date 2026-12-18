@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -72,15 +71,6 @@ object SoundPage {
         } catch (e: Exception) {
             stopPreview()
             Toast.makeText(a, "مقدرتش أشغل الملف ده", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun playTone(a: MainActivity) {
-        try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val r = RingtoneManager.getRingtone(a, uri)
-            if (r != null) r.play()
-        } catch (e: Exception) {
         }
     }
 
@@ -185,13 +175,16 @@ object SoundPage {
     fun build(a: MainActivity): View {
         val ui = a.ui
         val prefs = a.prefs
+        if (prefs.getInt(Keys.R_MODE, 0) != 0) {
+            prefs.edit().putInt(Keys.R_MODE, 0).apply()
+        }
         stopPreview()
         val root = ui.pageRoot()
         root.addView(ui.pageTitle("الذكر الصوتي", "يشتغل لوحده في الخلفية حتى لو الدايرة مقفولة"))
 
         // ------------------------------------------------ library
         root.addView(
-            ui.group(Icons.NOTE, "مكتبة الأصوات", "الملفات اللي ضفتها", true) { b ->
+            ui.group(Icons.NOTE, "مكتبة الأصوات", "أصواتك اللي ضفتها من موبايلك", true) { b ->
                 val sounds = Sounds.list(a)
                 val sel = currentIdx(a)
                 if (sounds.isEmpty()) {
@@ -207,58 +200,6 @@ object SoundPage {
                 add.setOnClickListener { a.pickFile(101, "audio/*") }
                 b.addView(add, ui.lp(14, ui.dp(50)))
 
-                b.addView(
-                    ui.tv("الصلاة على النبي ﷺ — نزّل بضغطة ⬇", 15.5f, ui.pal.text, true),
-                    ui.lp(18)
-                )
-                b.addView(
-                    ui.note("دوسة واحدة على أي صوت وينزل على طول ويبقى هو صوت التذكير."),
-                    ui.lp(4)
-                )
-                val have = sounds.map { it.second }.toSet()
-                for (cat in Sounds.catalog) {
-                    val downloaded = have.contains(cat.name)
-                    val r = LinearLayout(a)
-                    r.orientation = LinearLayout.HORIZONTAL
-                    r.gravity = Gravity.CENTER_VERTICAL
-                    r.background = ui.round(ui.pal.chip, 16)
-                    r.setPadding(ui.dp(14), ui.dp(10), ui.dp(10), ui.dp(10))
-                    val texts = LinearLayout(a)
-                    texts.orientation = LinearLayout.VERTICAL
-                    texts.addView(ui.tv(cat.name, 15f, ui.pal.text, false))
-                    texts.addView(ui.note(cat.sub))
-                    r.addView(
-                        texts,
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    )
-                    val btn = ui.tv(
-                        if (downloaded) "✓ موجود" else "⬇ تنزيل",
-                        13.5f, if (downloaded) ui.pal.sub else ui.pal.onAccent, true
-                    )
-                    btn.background = ui.round(
-                        if (downloaded) ui.withAlpha(ui.pal.accent, 30) else ui.pal.accent, 999
-                    )
-                    btn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
-                    r.addView(btn)
-                    if (!downloaded) {
-                        ui.ripple(r)
-                        r.setOnClickListener {
-                            btn.text = "بنزّل..."
-                            r.isClickable = false
-                            Toast.makeText(a, "بنزّل الصوت...", Toast.LENGTH_SHORT).show()
-                            Sounds.addUrl(a, cat.name, cat.url) { ok ->
-                                val msg = if (ok) {
-                                    "تم، وبقى هو صوت التذكير ﷺ"
-                                } else {
-                                    "التنزيل فشل، اتأكد من النت"
-                                }
-                                Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
-                                a.recreate()
-                            }
-                        }
-                    }
-                    b.addView(r, ui.lp(8))
-                }
                 ui.addSwitch(
                     b, "تبديل بين الأصوات", "كل مرة يشتغل صوت من المكتبة بالترتيب",
                     prefs.getBoolean(Keys.SND_ROT, false)
@@ -293,22 +234,13 @@ object SoundPage {
                     (prefs.getInt(Keys.R_VOL, 90) - 10).coerceIn(0, 90),
                     { p -> (10 + p).toString() + "%" }
                 ) { p -> Prefs.setInt(a, Keys.R_VOL, 10 + p) }
-                ui.addChoices(
-                    b, "نوع الصوت", listOf("ملف من المكتبة", "نغمة النظام"),
-                    prefs.getInt(Keys.R_MODE, 0).coerceIn(0, 1)
-                ) { i -> Prefs.setInt(a, Keys.R_MODE, i) }
-
                 val test = ui.btn("جرّب الصوت", 0)
                 test.setOnClickListener {
-                    if (prefs.getInt(Keys.R_MODE, 0) == 1) {
-                        playTone(a)
+                    val idx = currentIdx(a)
+                    if (idx < 0) {
+                        Toast.makeText(a, "ضيف ملف صوتي الأول", Toast.LENGTH_SHORT).show()
                     } else {
-                        val idx = currentIdx(a)
-                        if (idx < 0) {
-                            Toast.makeText(a, "ضيف ملف صوتي الأول", Toast.LENGTH_SHORT).show()
-                        } else {
-                            togglePreview(a, idx)
-                        }
+                        togglePreview(a, idx)
                     }
                 }
                 b.addView(test, ui.lp(16, ui.dp(50)))
@@ -345,7 +277,7 @@ object SoundPage {
             val bt = labelBtn
             if (bt != null) {
                 val lab = prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL) ?: Cfg.DEFAULT_LABEL
-                bt.text = "الاسم: " + lab
+                bt.text = "اسم الذكر على الدايرة: " + lab
             }
         }
 
@@ -392,7 +324,7 @@ object SoundPage {
         }
 
         root.addView(
-            ui.group(Icons.MOVE, "خيارات", "الشاشة المقفولة، الألعاب، والعدّ", false) { b ->
+            ui.group(Icons.MOVE, "إمتى يشتغل وإمتى يسكت", "الشاشة المقفولة، الألعاب، ودقة التوقيت", false) { b ->
                 ui.addSwitch(
                     b, "يشتغل والشاشة مقفولة", "ضروري عشان يفضل شغال دايماً",
                     prefs.getBoolean(Keys.R_SCREEN, true)

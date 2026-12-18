@@ -29,6 +29,9 @@ object HomePage {
         val root = ui.pageRoot()
 
         root.addView(AdhanHero.build(a))
+        val cal = ui.btn("التقويم الهجري والمناسبات", 1)
+        cal.setOnClickListener { a.openSub(HijriCalendarPage.build(a)) }
+        root.addView(cal, ui.lp(12, ui.dp(50)))
         root.addView(HomePower.build(a), ui.lp(14))
         root.addView(HomeWird.build(a), ui.lp(14))
         root.addView(HomeAdhkar.build(a), ui.lp(14))
@@ -65,6 +68,13 @@ object HomePage {
             quick, "التذكير الصوتي", "شغّال في الخلفية على حسب جدولك",
             prefs.getBoolean(Keys.R_ON, false)
         ) { v -> a.setReminder(v) }
+        ui.addSwitch(
+            quick, "وضع كبار السن", "خط أكبر وأزرار أوضح",
+            prefs.getBoolean("elderly", false)
+        ) { v ->
+            Prefs.setBool(a, "elderly", v)
+            a.recreate()
+        }
         val reset = ui.btn("تصفير العدّاد الحالي", 2)
         reset.setOnClickListener {
             prefs.edit().putInt(Keys.COUNT, 0).apply()

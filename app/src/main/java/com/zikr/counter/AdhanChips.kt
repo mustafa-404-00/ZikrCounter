@@ -45,26 +45,31 @@ class AdhanChips(private val a: MainActivity) {
         }
     }
 
-    fun paint(nxIdx: Int, nxAt: Long, now: Long) {
+    fun paint(nxIdx: Int, nxAt: Long, now: Long, curIdx: Int = -1) {
         val t = AdhanCfg.times(a, 0)
         for (k in AdhanSchedule.prayers.indices) {
             val i = AdhanSchedule.prayers[k]
             val isNext = i == nxIdx
+            val isCur = i == curIdx
             val at = if (isNext) nxAt else t[i]
             val parts = AdhanSchedule.clock(a, at).split(" ")
             nm[k].text = AdhanSchedule.label(a, i, at)
             tm[k].text = parts[0]
             ap[k].text = if (parts.size > 1) parts[1] else ""
-            val past = !isNext && t[i] <= now
+            val past = !isNext && !isCur && t[i] <= now
             val fg = when {
-                isNext -> navy
+                isNext || isCur -> navy
                 past -> ui.withAlpha(Color.WHITE, 150)
                 else -> Color.WHITE
             }
             nm[k].setTextColor(fg)
             tm[k].setTextColor(fg)
             ap[k].setTextColor(fg)
-            val bg = if (isNext) Color.WHITE else ui.withAlpha(Color.WHITE, if (past) 22 else 40)
+            val bg = when {
+                isCur -> Color.parseColor("#E6B94A")
+                isNext -> Color.WHITE
+                else -> ui.withAlpha(Color.WHITE, if (past) 22 else 40)
+            }
             boxes[k].background = ui.round(bg, 16)
         }
     }

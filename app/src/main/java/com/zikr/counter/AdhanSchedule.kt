@@ -22,6 +22,27 @@ object AdhanSchedule {
         return Pair(0, now)
     }
 
+    // how long after a prayer the card/notification keep showing elapsed time
+    const val ELAPSED_MS = 3600000L
+
+    // latest prayer at or before now (yesterday's isha before fajr), or null
+    fun prev(c: Context, now: Long): Pair<Int, Long>? {
+        var best: Pair<Int, Long>? = null
+        for (off in -1..0) {
+            val t = AdhanCfg.times(c, off)
+            for (i in prayers) {
+                if (t[i] <= now && (best == null || t[i] > best!!.second)) best = Pair(i, t[i])
+            }
+        }
+        return best
+    }
+
+    // the prayer whose first hour we are in, or null
+    fun current(c: Context, now: Long): Pair<Int, Long>? {
+        val p = prev(c, now) ?: return null
+        return if (now - p.second < ELAPSED_MS) p else null
+    }
+
     fun upcoming(c: Context, from: Long): List<Event> {
         val p = Prefs.of(c)
         val pre = p.getInt(AK.PRE, 10)
