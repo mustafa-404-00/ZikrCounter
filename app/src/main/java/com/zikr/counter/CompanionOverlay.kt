@@ -3,7 +3,16 @@ package com.zikr.counter
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -42,6 +51,64 @@ import kotlin.random.Random
  * layer completely; the app layout underneath is untouched and companion
  * data stays in its own preferences file.
  */
+
+/**
+ * Cartoon cloud speech bubble: puffy scalloped silhouette drawn as a
+ * custom path (overlapping lobes around a soft body), never a rounded
+ * rectangle. White fill, gentle outline shadow via elevation.
+ */
+class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
+    private val path = Path()
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        rebuild(bounds)
+    }
+
+    private fun rebuild(b: Rect) {
+        path.reset()
+        val w = b.width().toFloat(); val h = b.height().toFloat()
+        if (w <= 0 || h <= 0) return
+        val inset = minOf(w, h) * 0.16f
+        val left = b.left + inset; val right = b.right - inset
+        val top = b.top + inset; val bottom = b.bottom - inset
+        // body
+        path.addRoundRect(RectF(left, top, right, bottom),
+            h * 0.42f, h * 0.42f, Path.Direction.CW)
+        // puffy lobes all around the perimeter, varying sizes like a cloud
+        val lobes = 14
+        for (i in 0 until lobes) {
+            val t = i.toFloat() / lobes
+            val ang = t * 2 * Math.PI
+            val cx = (left + right) / 2f + kotlin.math.cos(ang).toFloat() * (right - left) / 2f * 0.96f
+            val cy = (top + bottom) / 2f + kotlin.math.sin(ang).toFloat() * (bottom - top) / 2f * 0.92f
+            val r = minOf(w, h) * (0.13f + 0.05f * kotlin.math.sin(i * 2.7f).toFloat().let { kotlin.math.abs(it) })
+            path.addCircle(cx, cy, r, Path.Direction.CW)
+        }
+        // a couple of big crown puffs on top, classic cartoon cloud
+        path.addCircle(left + (right - left) * 0.30f, top + h * 0.02f, h * 0.20f, Path.Direction.CW)
+        path.addCircle(left + (right - left) * 0.58f, top - h * 0.02f, h * 0.24f, Path.Direction.CW)
+        path.addCircle(left + (right - left) * 0.80f, top + h * 0.04f, h * 0.17f, Path.Direction.CW)
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (path.isEmpty) rebuild(bounds)
+        canvas.drawPath(path, paint)
+    }
+
+    override fun getOutline(outline: Outline) {
+        val b = bounds
+        val inset = (minOf(b.width(), b.height()) * 0.10f).toInt()
+        outline.setRoundRect(b.left + inset, b.top + inset,
+            b.right - inset, b.bottom - inset, b.height() * 0.4f)
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { paint.colorFilter = cf }
+    @Deprecated("deprecated") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 class CompanionOverlay(private val a: MainActivity) {
 
     val root = FrameLayout(a)
@@ -77,6 +144,17 @@ class CompanionOverlay(private val a: MainActivity) {
         bubbleShownAt = 0L
     }
 
+    /** While browsing, check in regularly so speech/encouragement is
+     *  actually seen (brain throttles to a cheerful, non-nagging rhythm). */
+    private val speakTick = object : Runnable {
+        override fun run() {
+            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow &&
+                bubbleWrap?.visibility != View.VISIBLE
+            ) refresh(userTapped = false)
+            handler.postDelayed(this, 3 * 60_000L + rnd.nextLong(2 * 60_000L))
+        }
+    }
+
     private val wanderTick = object : Runnable {
         override fun run() {
             maybeWander()
@@ -92,10 +170,12 @@ class CompanionOverlay(private val a: MainActivity) {
         root.isFocusable = false
         build()
         handler.postDelayed(wanderTick, 12_000)
+        handler.postDelayed(speakTick, 20_000)
+        handler.postDelayed({ welcomeIfNeeded() }, 900)
     }
 
     private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
-    private fun bubbleWidth() = ui.dp(if (ui.elderly) 292 else 252)
+    private fun bubbleWidth() = ui.dp(if (ui.elderly) 308 else 272)
 
     private fun build() {
         root.removeAllViews()
@@ -116,9 +196,9 @@ class CompanionOverlay(private val a: MainActivity) {
         val bb = LinearLayout(a)
         bb.orientation = LinearLayout.VERTICAL
         bb.gravity = Gravity.CENTER_HORIZONTAL
-        bb.background = ui.round(Color.WHITE, 22)
+        bb.background = CloudDrawable(Color.WHITE)
         bb.elevation = ui.dp(7).toFloat()
-        bb.setPadding(ui.dp(15), ui.dp(10), ui.dp(15), ui.dp(10))
+        bb.setPadding(ui.dp(26), ui.dp(20), ui.dp(26), ui.dp(20))
         val bt = TextView(a)
         bt.textSize = if (elderly) 16f else 13.5f
         bt.typeface = ui.bodyFace
@@ -137,7 +217,7 @@ class CompanionOverlay(private val a: MainActivity) {
 
         fun dot(dpSize: Int): View {
             val d = View(a)
-            d.background = ui.round(Color.WHITE, 999)
+            d.background = CloudDrawable(Color.WHITE)
             d.elevation = ui.dp(5).toFloat()
             wrap.addView(d, FrameLayout.LayoutParams(ui.dp(dpSize), ui.dp(dpSize)))
             return d
@@ -206,7 +286,13 @@ class CompanionOverlay(private val a: MainActivity) {
         val dur = (650 + dist * 1.15f).toLong().coerceIn(750, 2300)
         val dir = if (tx > sx) 1f else -1f
         val doSpin = spin || rnd.nextFloat() < 0.16f
-        if (doSpin) Sfx.companionSpin(a)
+        if (!quietHours() && !CompanionPrefs.mutedToday(a)) {
+            if (doSpin) Sfx.companionSpin(a) else Sfx.companionRoamLaunch(a)
+            Sfx.delayed(dur - 90) {
+                if (!quietHours() && !CompanionPrefs.mutedToday(a))
+                    Sfx.companionRoamArrive(a)
+            }
+        }
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = dur
         anim.interpolator = AccelerateDecelerateInterpolator()
@@ -331,7 +417,7 @@ class CompanionOverlay(private val a: MainActivity) {
         val p = CompanionPrefs.of(a)
         val now = System.currentTimeMillis()
         if (CompanionPrefs.mutedToday(a)) return
-        if (now - p.getLong("last_tab_speak", 0L) < 10 * 60_000L) return
+        if (now - p.getLong("last_tab_speak", 0L) < 90_000L) return
         if (CompanionMemory.speaksToday(a) >= CompanionBrain.MAX_SPEAKS_PER_DAY) return
         if (quietHours()) return
         val keys = listOf("tab_home", "tab_circle", "tab_goals", "tab_dhikr", "tab_settings")
@@ -356,7 +442,11 @@ class CompanionOverlay(private val a: MainActivity) {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - downX; val dy = ev.rawY - downY
-                    if (abs(dx) + abs(dy) > ui.dp(14)) dragging = true
+                    if (abs(dx) + abs(dy) > ui.dp(14) && !dragging) {
+                        dragging = true
+                        if (!quietHours() && !CompanionPrefs.mutedToday(a))
+                            Sfx.companionDragStart(a)
+                    }
                     if (dragging) {
                         av.translationX = (startTx + dx).coerceIn(0f, maxX())
                         av.translationY = (startTy + dy).coerceIn(0f, maxY())
@@ -370,6 +460,8 @@ class CompanionOverlay(private val a: MainActivity) {
                     av.animate().rotation(0f).setDuration(220).start()
                     when {
                         dragging -> {
+                            if (!quietHours() && !CompanionPrefs.mutedToday(a))
+                                Sfx.companionDrop(a)
                             CompanionPrefs.setRoamEnabled(a, false)
                             Toast.makeText(a,
                                 "ثبّتّ الرفيق هنا، شغّل التجول من الإعدادات ← رفيق يقين",
@@ -392,7 +484,13 @@ class CompanionOverlay(private val a: MainActivity) {
     private fun hop(spin: Boolean) {
         val av = avatar ?: return
         if (reduceMotion) return
-        if (spin) Sfx.companionSpin(a)
+        if (!quietHours() && !CompanionPrefs.mutedToday(a)) {
+            if (spin) Sfx.companionSpin(a) else Sfx.companionHopUp(a)
+            Sfx.delayed(if (spin) 640 else 450) {
+                if (!quietHours() && !CompanionPrefs.mutedToday(a))
+                    Sfx.companionLand(a)
+            }
+        }
         av.animate().cancel()
         val baseY = av.translationY
         val anim = ValueAnimator.ofFloat(0f, 1f)
@@ -478,12 +576,79 @@ class CompanionOverlay(private val a: MainActivity) {
         else -> d.key
     }
 
+    /** First open after install/update: the companion introduces itself
+     *  immediately so the feature is seen; later opens greet by time of
+     *  day when a few hours have passed. Respects mute/quiet hours. */
+    private fun welcomeIfNeeded() {
+        if (!CompanionPrefs.enabled(a) || CompanionPrefs.mutedToday(a)) return
+        val p = CompanionPrefs.of(a)
+        val now = System.currentTimeMillis()
+        if (!p.getBoolean("welcomed_v2", false)) {
+            p.edit().putBoolean("welcomed_v2", true)
+                .putLong("last_greet", now).apply()
+            hop(spin = true)
+            val msg = "أهلًا بيك، أنا " + CompanionPrefs.name(a) +
+                " رفيقك في يقين. هتجول حواليك وأشجعك وأفكرك بالصلاة والورد، دوس عليّا أي وقت"
+            showThought(msg, CompanionMood.CELEBRATE, null)
+            CompanionMemory.recordSpoke(a, "welcome")
+            if (!quietHours()) Sfx.companionGreet(a)
+            return
+        }
+        if (quietHours()) return
+        if (now - p.getLong("last_greet", 0L) < 3 * 3600_000L) return
+        p.edit().putLong("last_greet", now).apply()
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val key = when (hour) {
+            in 4..10 -> "greet_morning"
+            in 11..14 -> "greet_afternoon"
+            in 15..21 -> "greet_evening"
+            else -> "greet_night"
+        }
+        lastInput = gatherInput(false)
+        showThought(
+            CompanionContent.pick(a, key, CompanionPrefs.temperament(a), vars()),
+            CompanionMood.HAPPY, null
+        )
+        CompanionMemory.recordSpoke(a, key)
+        Sfx.companionGreet(a)
+    }
+
+    /** Celebrate wird milestones (25/50/75/100%) the moment they cross. */
+    private fun checkMilestone(): Boolean {
+        val min = maxOf(1, a.prefs.getInt(K2.DAILY_MIN, 33))
+        val today = Stats.today(a)
+        val frac = today.toFloat() / min
+        val level = when {
+            frac >= 1f -> 4; frac >= 0.75f -> 3; frac >= 0.5f -> 2; frac >= 0.25f -> 1
+            else -> 0
+        }
+        if (level == 0) return false
+        val p = CompanionPrefs.of(a)
+        val day = CompanionPrefs.dayKey(System.currentTimeMillis())
+        val seen = if (p.getString("milestone_day", "") == day)
+            p.getInt("milestone_level", 0) else 0
+        if (level <= seen) return false
+        p.edit().putString("milestone_day", day).putInt("milestone_level", level).apply()
+        if (CompanionPrefs.mutedToday(a) || quietHours()) return false
+        lastInput = gatherInput(false)
+        val key = if (level == 4) "wird_done" else "wird_progress"
+        showThought(
+            CompanionContent.pick(a, key, CompanionPrefs.temperament(a), vars()),
+            if (level == 4) CompanionMood.CELEBRATE else CompanionMood.HAPPY, null
+        )
+        CompanionMemory.recordSpoke(a, "milestone")
+        hop(spin = level == 4)
+        if (level == 4) Sfx.companionCelebrate(a) else Sfx.companionHappy(a)
+        return true
+    }
+
     fun refresh(userTapped: Boolean) {
         if (!CompanionPrefs.enabled(a)) { root.visibility = View.GONE; return }
         root.visibility = View.VISIBLE
         CompanionMemory.recordOpen(a)
         val min = maxOf(1, a.prefs.getInt(K2.DAILY_MIN, 33))
         CompanionMemory.recordWirdProgress(a, Stats.today(a), min)
+        if (!userTapped && checkMilestone()) return
         val input = gatherInput(userTapped)
         lastInput = input
         val decision = CompanionBrain.decide(input)
@@ -496,7 +661,6 @@ class CompanionOverlay(private val a: MainActivity) {
                 CompanionPrefs.temperament(a), vars())
             showThought(msg, decision.mood, decision.question)
             if (!userTapped) CompanionMemory.recordSpoke(a, decision.key)
-            playDecisionSound(decision)
         }
     }
 
@@ -524,6 +688,7 @@ class CompanionOverlay(private val a: MainActivity) {
                 chip.isClickable = true
                 ui.ripple(chip)
                 chip.setOnClickListener {
+                    if (!quietHours()) Sfx.companionReply(a)
                     CompanionMemory.recordResponse(a, true)
                     bubbleShownAt = 0L
                     showThought(CompanionContent.reply(replyKey),
@@ -545,6 +710,17 @@ class CompanionOverlay(private val a: MainActivity) {
         }
 
         wrap.visibility = View.VISIBLE
+        if (!CompanionPrefs.mutedToday(a) && !quietHours()) {
+            when {
+                question != null -> Sfx.companionQuestion(a)
+                mood == CompanionMood.CELEBRATE -> Sfx.companionCelebrate(a)
+                mood == CompanionMood.HAPPY -> Sfx.companionHappy(a)
+                mood == CompanionMood.WORRIED -> Sfx.companionWorried(a)
+                mood == CompanionMood.SLEEPY -> Sfx.companionSleep(a)
+                mood == CompanionMood.THINKING -> Sfx.companionThinking(a)
+                else -> Sfx.companionBubble(a)
+            }
+        }
         wrap.post {
             positionBubble()
             // dots grow in sequence, then the bubble pops
@@ -566,12 +742,14 @@ class CompanionOverlay(private val a: MainActivity) {
         }
         bubbleShownAt = System.currentTimeMillis()
         handler.removeCallbacks(hideBubble)
-        handler.postDelayed(hideBubble, if (question != null) 22_000 else 10_000)
+        handler.postDelayed(hideBubble, if (question != null) 24_000 else 12_000)
     }
 
     private fun hideThought() {
         val wrap = bubbleWrap ?: return
         if (wrap.visibility != View.VISIBLE) return
+        if (!CompanionPrefs.mutedToday(a) && !quietHours())
+            Sfx.companionBubbleHide(a)
         if (reduceMotion) { wrap.visibility = View.GONE; return }
         val parts = listOfNotNull(bubbleBox, dot2, dot1) // reverse sequence
         parts.forEachIndexed { i, v ->
@@ -594,17 +772,6 @@ class CompanionOverlay(private val a: MainActivity) {
 
     // ---------- sound ----------
 
-    private fun playDecisionSound(decision: CompanionDecision) {
-        if (CompanionPrefs.mutedToday(a) || quietHours()) return
-        when (decision.mood) {
-            CompanionMood.CELEBRATE -> Sfx.companionCelebrate(a)
-            CompanionMood.HAPPY -> Sfx.companionHappy(a)
-            CompanionMood.WORRIED -> Sfx.companionPrayerSoon(a)
-            CompanionMood.SLEEPY -> Sfx.companionSleep(a)
-            else -> Sfx.companionBubble(a)
-        }
-    }
-
     // ---------- tap: reaction + thought bubble ONLY, never a panel ----------
 
     private fun onAvatarTap() {
@@ -616,8 +783,8 @@ class CompanionOverlay(private val a: MainActivity) {
 
         val spin = tapStreak % 4 == 0
         hop(spin = spin)
-        if (!CompanionPrefs.mutedToday(a) && !quietHours()) {
-            if (!spin) Sfx.companionTap(a)
+        if (!CompanionPrefs.mutedToday(a) && !quietHours() && !spin) {
+            Sfx.companionTap(a)
         }
         avatar?.mood = CompanionMood.HAPPY
 

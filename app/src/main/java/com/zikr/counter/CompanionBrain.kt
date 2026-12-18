@@ -104,8 +104,8 @@ data class CompanionDecision(
 
 object CompanionBrain {
 
-    const val MAX_SPEAKS_PER_DAY = 6
-    const val COOLDOWN_MS = 45L * 60_000L
+    const val MAX_SPEAKS_PER_DAY = 16
+    const val COOLDOWN_MS = 12L * 60_000L
 
     private fun tone(temp: Int, calm: String, playful: String, firm: String): String =
         when (temp) { 1 -> playful; 2 -> firm; else -> calm }
@@ -253,7 +253,9 @@ object CompanionBrain {
             return CompanionDecision(true, CompanionMood.THINKING, q.text,
                 CompanionAction.NONE, "", "question", 45, q)
         }
-        if (inp.userTapped || nearUsual) {
+        // Present and cheerful while browsing: once the (short) cooldown has
+        // passed, encouragement/greeting is welcome instead of long silence.
+        if (true) {
             val msg = when {
                 inp.wirdToday == 0 -> tone(t,
                     "أنا " + inp.companionName + "، معاك خطوة بخطوة. نبدأ الورد؟",
