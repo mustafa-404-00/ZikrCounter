@@ -56,10 +56,11 @@ object AdhanHero {
         top.addView(ui.tv(AdhanCfg.place(a).name, 14f, soft, false))
         box.addView(top)
 
+        val head = ui.tv("الصلاة القادمة", 13.5f, soft, false)
         val name = ui.tv("", 30f, Color.WHITE, true)
         val cd = ui.tv("", 46f, Color.WHITE, true)
         val note = ui.tv("", 13.5f, soft, false)
-        box.addView(ui.tv("الصلاة القادمة", 13.5f, soft, false), ui.lp(14))
+        box.addView(head, ui.lp(14))
         box.addView(name, ui.lp(2))
         box.addView(cd, ui.lp(2))
         box.addView(note, ui.lp(2))
@@ -82,25 +83,44 @@ object AdhanHero {
             box.addView(b, ui.lp(14, ui.dp(50)))
         }
 
-        var nxIdx = -1
-        var nxAt = 0L
-        var pvAt = 0L
+        var stateKey = ""
         val h = Handler(Looper.getMainLooper())
         val tick = object : Runnable {
             override fun run() {
                 val now = System.currentTimeMillis()
-                if (nxIdx < 0 || now >= nxAt) {
-                    val nx = AdhanSchedule.next(a, now)
-                    nxIdx = nx.first
-                    nxAt = nx.second
-                    pvAt = prev(a, now)
-                    chips.paint(nxIdx, nxAt, now)
-                    name.text = AdhanSchedule.label(a, nxIdx, nxAt) + "  " + AdhanSchedule.clock(a, nxAt)
+                val nx = AdhanSchedule.next(a, now)
+                val cur = AdhanSchedule.current(a, now)
+                // first hour after the adhan: count up how long ago it was,
+                // then fall back to counting down to the next prayer
+                val key = (cur?.first ?: -1).toString() + "_" + nx.first + "_" + nx.second
+                if (key != stateKey) {
+                    stateKey = key
+                    chips.paint(nx.first, nx.second, now, cur?.first ?: -1)
+                    if (cur != null) {
+                        head.text = "فات على صلاة " + AdhanSchedule.label(a, cur.first, cur.second)
+                        name.text = AdhanSchedule.label(a, cur.first, cur.second) +
+                            "  " + AdhanSchedule.clock(a, cur.second)
+                    } else {
+                        head.text = "الصلاة القادمة"
+                        name.text = AdhanSchedule.label(a, nx.first, nx.second) +
+                            "  " + AdhanSchedule.clock(a, nx.second)
+                    }
                 }
-                val left = maxOf(0L, nxAt - now) / 1000L
-                cd.text = two(left / 3600) + ":" + two(left % 3600 / 60) + ":" + two(left % 60)
-                note.text = "باقي " + AdhanSchedule.remain(nxAt - now)
-                val frac = ((now - pvAt).toFloat() / maxOf(1L, nxAt - pvAt)).coerceIn(0f, 1f)
+                val frac: Float
+                if (cur != null) {
+                    val gone = maxOf(0L, now - cur.second) / 1000L
+                    cd.text = two(gone / 3600) + ":" + two(gone % 3600 / 60) + ":" + two(gone % 60)
+                    note.text = "الصلاة القادمة: " + AdhanSchedule.label(a, nx.first, nx.second) +
+                        " " + AdhanSchedule.clock(a, nx.second) +
+                        " • باقي " + AdhanSchedule.remain(nx.second - now)
+                    frac = ((now - cur.second).toFloat() / AdhanSchedule.ELAPSED_MS).coerceIn(0f, 1f)
+                } else {
+                    val left = maxOf(0L, nx.second - now) / 1000L
+                    cd.text = two(left / 3600) + ":" + two(left % 3600 / 60) + ":" + two(left % 60)
+                    note.text = "باقي " + AdhanSchedule.remain(nx.second - now)
+                    val pvAt = prev(a, now)
+                    frac = ((now - pvAt).toFloat() / maxOf(1L, nx.second - pvAt)).coerceIn(0f, 1f)
+                }
                 val w = (track.width * frac).toInt()
                 val lp = fill.layoutParams
                 if (lp.width != w) {

@@ -41,12 +41,17 @@ object AdhanNotif {
     }
 
     // all of today's times, 2 per line; ✓ = passed, ◀ = next
-    private fun lines(c: Context, now: Long, nxIdx: Int, nxAt: Long): String {
+    private fun lines(c: Context, now: Long, nxIdx: Int, nxAt: Long, curIdx: Int = -1): String {
         val t = AdhanCfg.times(c, 0)
         val sb = StringBuilder()
         for (i in 0 until 6) {
             val at = if (i == nxIdx) nxAt else t[i]
-            val mark = if (i == nxIdx) "◀ " else if (t[i] <= now) "✓ " else ""
+            val mark = when {
+                i == curIdx -> "● "
+                i == nxIdx -> "◀ "
+                t[i] <= now -> "✓ "
+                else -> ""
+            }
             sb.append(mark)
             sb.append(AdhanSchedule.label(c, i, at))
             sb.append(" ")
@@ -59,12 +64,28 @@ object AdhanNotif {
     fun bar(c: Context): Notification {
         val now = System.currentTimeMillis()
         val nx = AdhanSchedule.next(c, now)
+        val cur = AdhanSchedule.current(c, now)
         val name = AdhanSchedule.label(c, nx.first, nx.second)
-        val style = Notification.BigTextStyle().bigText(lines(c, now, nx.first, nx.second))
+        val style = Notification.BigTextStyle()
+            .bigText(lines(c, now, nx.first, nx.second, cur?.first ?: -1))
+        // refreshed every minute by AdhanService (ACTION_TIME_TICK):
+        // first hour after a prayer shows elapsed time, then next prayer
+        val title: String
+        val text: String
+        if (cur != null) {
+            val mins = ((now - cur.second) / 60000L).toInt()
+            title = "فات على " + AdhanSchedule.label(c, cur.first, cur.second) + " " +
+                if (mins <= 0) "أقل من دقيقة" else mins.toString() + " دقيقة"
+            text = "الصلاة القادمة: " + name + " " + AdhanSchedule.clock(c, nx.second) +
+                " • باقي " + AdhanSchedule.remain(nx.second - now)
+        } else {
+            title = "الصلاة القادمة: " + name + "  " + AdhanSchedule.clock(c, nx.second)
+            text = "باقي " + AdhanSchedule.remain(nx.second - now)
+        }
         return builder(c, CH_BAR)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("الصلاة القادمة: " + name + "  " + AdhanSchedule.clock(c, nx.second))
-            .setContentText("باقي " + AdhanSchedule.remain(nx.second - now))
+            .setContentTitle(title)
+            .setContentText(text)
             .setSubText(AdhanCfg.place(c).name)
             .setStyle(style)
             .setContentIntent(open(c))

@@ -33,7 +33,7 @@ object SettingsPage {
         val ui = a.ui
         val prefs = a.prefs
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الإعدادات", "المظهر، الخط، وعن التطبيق"))
+        root.addView(ui.pageTitle("الإعدادات", "المظهر، الخط، النسخ الاحتياطي، وعن التطبيق"))
 
         root.addView(
             ui.group(Icons.DROP, "المظهر", "الثيم ووضع الشاشة", true) { b ->

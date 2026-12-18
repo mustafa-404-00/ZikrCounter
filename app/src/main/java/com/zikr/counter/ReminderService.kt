@@ -11,7 +11,6 @@ import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,13 +30,12 @@ class ReminderService : Service() {
     private var player: MediaPlayer? = null
     private var remaining = 0
     private var curSound = -1
-    private var rotIdx = 0
     private var nextPlay: Runnable? = null
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     private val fallback = Runnable {
         fire()
-        scheduleNext()
+        scheduleNext(anchored = true)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -50,11 +48,14 @@ class ReminderService : Service() {
 
         val l = object : SharedPreferences.OnSharedPreferenceChangeListener {
             override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
-                if (key != null && key.startsWith("r_")) {
+                // Only the interval (or switching on/off) moves the next
+                // reminder. Volume/repeat/gap/etc. apply at the next fire;
+                // rescheduling on every slider tick kept postponing it.
+                if (key == Keys.R_ON || key == Keys.R_MIN) {
                     if (!prefs.getBoolean(Keys.R_ON, false)) {
                         stopSelf()
                     } else {
-                        scheduleNext()
+                        scheduleNext(force = true)
                     }
                 }
             }
@@ -62,6 +63,9 @@ class ReminderService : Service() {
         listener = l
         prefs.registerOnSharedPreferenceChangeListener(l)
 
+        if (prefs.getInt(Keys.R_MODE, 0) != 0) {
+            prefs.edit().putInt(Keys.R_MODE, 0).apply()
+        }
         if (!prefs.getBoolean(Keys.R_ON, false)) {
             stopSelf()
             return
@@ -73,12 +77,16 @@ class ReminderService : Service() {
         val action = intent?.action
         if (action == "FIRE") {
             fire()
-            scheduleNext()
+            scheduleNext(anchored = true)
         } else if (action == "PLAY") {
             playNow()
         } else if (action == "STOP") {
             prefs.edit().putBoolean(Keys.R_ON, false).apply()
             stopSelf()
+        } else {
+            // plain (re)start, e.g. opening the app: keep the pending
+            // alarm instead of restarting the interval from zero
+            scheduleNext()
         }
         return START_STICKY
     }
@@ -127,14 +135,24 @@ class ReminderService : Service() {
         }
     }
 
-    private fun scheduleNext() {
+    private fun scheduleNext(force: Boolean = false, anchored: Boolean = false) {
+        if (!prefs.getBoolean(Keys.R_ON, false)) return
+        val ms = prefs.getInt(Keys.R_MIN, 5).coerceIn(1, 60) * 60000L
+        val now = System.currentTimeMillis()
+        val saved = prefs.getLong("r_next_at", 0L)
+        val at = when {
+            // keep the already-pending alarm (app reopen, service restart)
+            !force && !anchored && saved > now -> saved
+            // next slot counted from the previous slot, not from whenever
+            // this code happened to run: no drift, no skipped/doubled fires
+            anchored && saved > 0L && saved + ms > now -> saved + ms
+            else -> now + ms
+        }
+        prefs.edit().putLong("r_next_at", at).apply()
         handler.removeCallbacks(fallback)
         val am = getSystemService(ALARM_SERVICE) as AlarmManager
         val pi = firePi()
         am.cancel(pi)
-        if (!prefs.getBoolean(Keys.R_ON, false)) return
-        val ms = prefs.getInt(Keys.R_MIN, 5).coerceIn(1, 60) * 60000L
-        val at = System.currentTimeMillis() + ms
         try {
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
@@ -142,7 +160,7 @@ class ReminderService : Service() {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             }
         } catch (e: Exception) {
-            handler.postDelayed(fallback, ms)
+            handler.postDelayed(fallback, maxOf(1000L, at - System.currentTimeMillis()))
         }
     }
 
@@ -192,8 +210,8 @@ class ReminderService : Service() {
         val list = Sounds.list(this)
         if (list.isEmpty()) return -1
         if (prefs.getBoolean(Keys.SND_ROT, false)) {
-            val i = rotIdx % list.size
-            rotIdx++
+            val i = prefs.getInt("snd_rot_idx", 0) % list.size
+            prefs.edit().putInt("snd_rot_idx", i + 1).apply()
             return list[i].first
         }
         val sel = prefs.getInt(Keys.SND_SEL, list[0].first)
@@ -220,6 +238,8 @@ class ReminderService : Service() {
     }
 
     private fun playSound(times: Int) {
+        // never cut a salawat that is still playing for the next slot
+        if (player != null || remaining > 0) return
         stopPlayer()
         val idx = pickSound()
         if (idx < 0) return
@@ -244,17 +264,8 @@ class ReminderService : Service() {
             mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             val v = prefs.getInt(Keys.R_VOL, 90) / 100f
             mp.setVolume(v, v)
-            mp.setOnCompletionListener { m ->
-                m.release()
-                player = null
-                remaining--
-                if (remaining > 0) {
-                    val gap = prefs.getInt(Keys.R_GAP, 1) * 1000L
-                    val r = Runnable { playOnce() }
-                    nextPlay = r
-                    handler.postDelayed(r, gap)
-                }
-            }
+            mp.setOnCompletionListener { m -> advance(m) }
+            mp.setOnErrorListener { m, _, _ -> advance(m); true }
             mp.prepare()
             mp.start()
             player = mp
@@ -264,22 +275,25 @@ class ReminderService : Service() {
         }
     }
 
-    private fun playTone() {
+    private fun advance(m: MediaPlayer) {
         try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val r = RingtoneManager.getRingtone(applicationContext, uri)
-            if (r != null) r.play()
+            m.release()
         } catch (e: Exception) {
+        }
+        if (player === m) player = null
+        remaining--
+        if (remaining > 0) {
+            val gap = prefs.getInt(Keys.R_GAP, 1).coerceIn(0, 30) * 1000L
+            val r = Runnable { playOnce() }
+            nextPlay = r
+            handler.postDelayed(r, gap)
         }
     }
 
     private fun playNow() {
-        val times = prefs.getInt(Keys.R_REPEAT, 1)
-        if (prefs.getInt(Keys.R_MODE, 0) == 1 || Sounds.list(this).isEmpty()) {
-            playTone()
-        } else {
-            playSound(times)
-        }
+        // library files only; with an empty library there is nothing to play
+        if (Sounds.list(this).isEmpty()) return
+        playSound(prefs.getInt(Keys.R_REPEAT, 1).coerceIn(1, 50))
     }
 
     override fun onDestroy() {
