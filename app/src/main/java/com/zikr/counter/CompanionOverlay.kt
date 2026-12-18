@@ -132,14 +132,16 @@ class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
 }
 
 
-/** 34 distinct companion animations, chosen by situation/dialogue. */
+/** 42 distinct companion animations, chosen by situation/dialogue. */
 enum class CompanionAnim {
     FLOAT, BREATHE, BLINK, TILT_RIGHT, TILT_LEFT, SPIN, SPIN_REVERSE,
     HOP_SMALL, HOP_CELEBRATE, LAND_SQUASH, BOUNCE_BACK, WORRY_SHAKE,
     SLEEPY_SINK, YAWN, THINK_TILT, TALK_PULSE, LAUGH, HEARTS_JOY,
     STARS_CELEBRATE, ROAM_LAUNCH, ROAM_ARRIVE, PEEK_RIGHT, PEEK_LEFT,
     HIDE_PEEK, DRAG_TILT, DROP_SETTLE, TAP_BOUNCE, TAP_RAPID, GREET_BOW,
-    FAREWELL_DRIFT, RETURN_JOY, PRAYER_ATTENTION, COUNT_CHEER, QUESTION_BOB
+    FAREWELL_DRIFT, RETURN_JOY, PRAYER_ATTENTION, COUNT_CHEER, QUESTION_BOB,
+    DANCE, DANCE_TWIST, SOMERSAULT, SOMERSAULT_REVERSE, DIVE_DOWN, RISE_UP,
+    SIDE_SHUFFLE, BOUNCE_DANCE
 }
 
 class CompanionOverlay(private val a: MainActivity) {
@@ -156,6 +158,9 @@ class CompanionOverlay(private val a: MainActivity) {
     private var dot0: View? = null
     private var dot1: View? = null
     private var dot2: View? = null
+    private var cheerView: TextView? = null
+    private var lastCheerMs = 0L
+    private var tapTotal = 0
     private var lastDecision: CompanionDecision? = null
     private var lastInput: CompanionInput? = null
     private var bubbleShownAt = 0L
@@ -170,6 +175,13 @@ class CompanionOverlay(private val a: MainActivity) {
     private var moveAnim: ValueAnimator? = null
     private var currentTab = 0
     private val rnd = Random(System.nanoTime())
+    private val LIVELY_ANIMS = setOf(
+        CompanionAnim.DANCE, CompanionAnim.DANCE_TWIST,
+        CompanionAnim.SOMERSAULT, CompanionAnim.SOMERSAULT_REVERSE,
+        CompanionAnim.DIVE_DOWN, CompanionAnim.RISE_UP,
+        CompanionAnim.SIDE_SHUFFLE, CompanionAnim.BOUNCE_DANCE,
+        CompanionAnim.HOP_CELEBRATE, CompanionAnim.HEARTS_JOY
+    )
 
     private val reduceMotion: Boolean = try {
         Settings.Global.getFloat(
@@ -240,7 +252,7 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     /** Ambient life: a clearly visible named animation every few
-     *  seconds, cycling through ALL 34 animations in shuffled order
+     *  seconds, cycling through ALL 42 animations in shuffled order
      *  (no repeats until the cycle ends), even while the thought
      *  bubble is showing, so the companion always feels alive. */
     private val ambientQueue = mutableListOf<CompanionAnim>()
@@ -255,8 +267,17 @@ class CompanionOverlay(private val a: MainActivity) {
                     ambientQueue.addAll(
                         CompanionAnim.values().toList().shuffled(rnd)
                     )
+                    // extra dance/somersault/dive/rise so the lively
+                    // moves the user asked for are actually seen often
+                    ambientQueue.addAll(listOf(
+                        CompanionAnim.DANCE, CompanionAnim.SOMERSAULT,
+                        CompanionAnim.DIVE_DOWN, CompanionAnim.RISE_UP,
+                        CompanionAnim.DANCE_TWIST, CompanionAnim.BOUNCE_DANCE
+                    ).shuffled(rnd))
                 }
-                playAnim(ambientQueue.removeAt(0))
+                val next = ambientQueue.removeAt(0)
+                playAnim(next)
+                if (next in LIVELY_ANIMS) showCheerWord()
             }
             handler.postDelayed(this, 3_400 + rnd.nextLong(2_200))
         }
@@ -308,6 +329,7 @@ class CompanionOverlay(private val a: MainActivity) {
         speechRelocating = false
         avatar?.animate()?.cancel()
         bubbleWrap?.visibility = View.GONE
+        cheerView?.visibility = View.GONE
         bubbleShownAt = 0L
     }
 
@@ -405,6 +427,27 @@ class CompanionOverlay(private val a: MainActivity) {
         alp.gravity = Gravity.TOP or Gravity.START
         root.addView(av, alp)
         avatar = av
+
+        // floating two-word cheer that pops out while it dances/flips
+        val cheer = TextView(a)
+        cheer.background = CloudDrawable(Color.WHITE)
+        cheer.elevation = ui.dp(6).toFloat()
+        cheer.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
+        cheer.textSize = if (elderly) 14f else 12f
+        cheer.typeface = android.graphics.Typeface.create(
+            ui.bodyFace, android.graphics.Typeface.BOLD)
+        cheer.setTextColor(Color.parseColor("#16213A"))
+        cheer.gravity = Gravity.CENTER
+        cheer.visibility = View.GONE
+        cheer.isClickable = false
+        root.addView(
+            cheer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        cheerView = cheer
 
         root.post { placeHome(instant = true) }
     }
@@ -922,7 +965,7 @@ class CompanionOverlay(private val a: MainActivity) {
     private var animRunning = false
     private var animAnimator: ValueAnimator? = null
 
-    /** Play one of the 34 named animations: each has its own timing,
+    /** Play one of the 42 named animations: each has its own timing,
      *  rotation, hop height, squash and wiggle rhythm, with its synced
      *  cartoon sound. Smooth return to rest; respects reduce-motion. */
     fun playAnim(anim: CompanionAnim) {
@@ -967,6 +1010,14 @@ class CompanionOverlay(private val a: MainActivity) {
             CompanionAnim.PRAYER_ATTENTION -> floatArrayOf(1600f, 8f, 0f, 0.05f, 2f, 0f)
             CompanionAnim.COUNT_CHEER -> floatArrayOf(900f, 32f, 8f, 0.09f, 2f, 0f)
             CompanionAnim.QUESTION_BOB -> floatArrayOf(1300f, 12f, 10f, 0.04f, 2f, 0f)
+            CompanionAnim.DANCE -> floatArrayOf(1600f, 26f, 16f, 0.10f, 6f, 0f)
+            CompanionAnim.DANCE_TWIST -> floatArrayOf(1500f, 20f, 24f, 0.08f, 5f, 0f)
+            CompanionAnim.SOMERSAULT -> floatArrayOf(900f, 64f, 0f, 0.06f, 1f, 1f)
+            CompanionAnim.SOMERSAULT_REVERSE -> floatArrayOf(900f, 64f, 0f, 0.06f, 1f, -1f)
+            CompanionAnim.DIVE_DOWN -> floatArrayOf(1100f, -52f, -10f, 0.08f, 1f, 0f)
+            CompanionAnim.RISE_UP -> floatArrayOf(1200f, 72f, 8f, 0.06f, 2f, 0f)
+            CompanionAnim.SIDE_SHUFFLE -> floatArrayOf(1300f, 10f, 14f, 0.06f, 6f, 0f)
+            CompanionAnim.BOUNCE_DANCE -> floatArrayOf(1400f, 38f, 12f, 0.13f, 4f, 0f)
         }
         animRunning = true
         val baseY = av.translationY
@@ -978,8 +1029,10 @@ class CompanionOverlay(private val a: MainActivity) {
             val t = v.animatedValue as Float
             val arc = kotlin.math.sin(t * Math.PI).toFloat()
             val wig = kotlin.math.sin(t * Math.PI * 2 * p[4]).toFloat()
-            av.translationY = baseY - arc * ui.dp((p[1] * 1.45f).toInt())
-            av.translationX = baseX + wig * ui.dp(7) * arc
+            av.translationY = (baseY - arc * ui.dp((p[1] * 1.45f).toInt()))
+                .coerceIn(0f, maxY())
+            av.translationX = (baseX + wig * ui.dp(7) * arc)
+                .coerceIn(-avatarSize() * 0.38f, maxX() + avatarSize() * 0.38f)
             av.rotation = if (p[5] != 0f) t * 360f * p[5]
                 else wig * p[2] * 1.35f * arc
             av.scaleX = 1f - arc * p[3] * 0.6f
@@ -1178,15 +1231,66 @@ class CompanionOverlay(private val a: MainActivity) {
         }
         avatar?.mood = CompanionMood.HAPPY
 
-        // let the brain speak if it has something timely; otherwise playful line
+        // A tap always opens a message in the thought cloud (never a
+        // panel): the brain's timely line if it has one, otherwise an
+        // encouraging message, and every third tap a question with
+        // quick-reply chips.
+        tapTotal++
         val before = bubbleShownAt
         refresh(userTapped = true)
         if (bubbleShownAt == before) {
-            val key = if (tapStreak >= 3) "tap_tease" else "encourage"
-            if (tapStreak >= 3) tapStreak = 0
-            val msg = CompanionContent.pick(a, key,
-                CompanionPrefs.temperament(a), vars())
-            showThought(msg, CompanionMood.HAPPY, null)
+            if (tapTotal % 3 == 0) {
+                val q = CompanionContent.questions[
+                    (tapTotal / 3) % CompanionContent.questions.size]
+                showThought(q.text, CompanionMood.THINKING, q)
+            } else {
+                val key = if (tapStreak >= 3) "tap_tease" else "encourage"
+                if (tapStreak >= 3) tapStreak = 0
+                val msg = CompanionContent.pick(a, key,
+                    CompanionPrefs.temperament(a), vars())
+                showThought(msg, CompanionMood.HAPPY, null)
+            }
+        }
+    }
+
+    /** Two-word cheer popping out of the companion while it dances,
+     *  flips, dives or rises — small cloud, hearts beside the words,
+     *  floats up and fades. Throttled and never over a thought bubble. */
+    private fun showCheerWord() {
+        if (!foreground || quietHours() || CompanionPrefs.mutedToday(a)) return
+        if (bubbleWrap?.visibility == View.VISIBLE) return
+        val now = System.currentTimeMillis()
+        if (now - lastCheerMs < 14_000L) return
+        val av = avatar ?: return
+        val cheer = cheerView ?: return
+        if (root.width == 0) return
+        lastCheerMs = now
+        val hearts = listOf("❤️🧡", "💜💙", "💛💚", "🩷💙").random(rnd)
+        cheer.text = hearts + " " + CompanionContent.pick(
+            a, "cheer_short", 0, vars())
+        cheer.typeface = android.graphics.Typeface.create(
+            ui.bodyFace, android.graphics.Typeface.BOLD)
+        cheer.visibility = View.VISIBLE
+        cheer.alpha = 0f; cheer.scaleX = 0.4f; cheer.scaleY = 0.4f
+        cheer.post {
+            val size = avatarSize().toFloat()
+            val cx = av.translationX + size / 2f
+            var x = cx - cheer.width / 2f
+            x = x.coerceIn(ui.dp(6).toFloat(),
+                maxOf(ui.dp(6).toFloat(), root.width - cheer.width - ui.dp(6)))
+            var y = av.translationY - cheer.height - ui.dp(10)
+            if (y < ui.dp(6)) y = av.translationY + size + ui.dp(10)
+            cheer.translationX = x; cheer.translationY = y
+            cheer.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(260)
+                .setInterpolator(OvershootInterpolator(1.8f))
+                .withEndAction {
+                    cheer.animate().alpha(0f)
+                        .translationY(y - ui.dp(26))
+                        .setStartDelay(1_150).setDuration(450)
+                        .withEndAction { cheer.visibility = View.GONE }
+                        .start()
+                }.start()
         }
     }
 

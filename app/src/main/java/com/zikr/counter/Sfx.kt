@@ -208,8 +208,8 @@ object Sfx {
     )), 0.15f)
 
 
-    /** Synced cartoon sound for each of the 34 named animations, plus
-     *  extra delight sounds — 42 distinct named events in total with the
+    /** Synced cartoon sound for each of the 42 named animations, plus
+     *  extra delight sounds — 50 distinct named events in total with the
      *  functions above, each with variants, never repeated back-to-back. */
     fun companionAnim(ctx: Context, key: String) {
         val patterns: Map<String, List<List<Chirp>>> = mapOf(
@@ -246,7 +246,31 @@ object Sfx {
             "return_joy" to listOf(listOf(c(5, 9, 140, 0.62f, 40), c(9, 12, 140, 0.65f, 40), c(12, 16, 300, 0.7f))),
             "prayer_attention" to listOf(listOf(c(8, 8, 220, 0.48f, 110), c(8, 10, 300, 0.5f))),
             "count_cheer" to listOf(listOf(c(7, 10, 120, 0.55f), c(10, 13, 170, 0.58f))),
-            "question_bob" to listOf(listOf(c(8, 10, 140, 0.48f, 60), c(10, 14, 210, 0.54f)))
+            "question_bob" to listOf(listOf(c(8, 10, 140, 0.48f, 60), c(10, 14, 210, 0.54f))),
+            "dance" to listOf(
+                listOf(c(7, 10, 100, 0.5f, 40), c(10, 12, 100, 0.52f, 40), c(12, 10, 100, 0.5f, 40), c(10, 14, 180, 0.55f)),
+                listOf(c(5, 8, 110, 0.48f, 40), c(8, 12, 110, 0.5f, 40), c(12, 15, 200, 0.55f))),
+            "dance_twist" to listOf(
+                listOf(c(12, 9, 110, 0.48f, 30), c(9, 13, 110, 0.5f, 30), c(13, 10, 110, 0.48f, 30), c(10, 14, 190, 0.54f)),
+                listOf(c(10, 14, 120, 0.5f, 30), c(14, 11, 120, 0.48f, 30), c(11, 15, 210, 0.55f))),
+            "somersault" to listOf(
+                listOf(c(5, 15, 460, 0.5f, 0, 0.35f), c(15, 12, 120, 0.45f)),
+                listOf(c(7, 16, 500, 0.48f, 0, 0.3f), c(16, 13, 110, 0.44f))),
+            "somersault_reverse" to listOf(
+                listOf(c(15, 5, 460, 0.5f, 0, 0.35f), c(5, 8, 130, 0.45f)),
+                listOf(c(16, 7, 500, 0.48f, 0, 0.3f), c(7, 10, 120, 0.44f))),
+            "dive_down" to listOf(
+                listOf(c(13, 5, 420, 0.46f, 0, 0.45f), c(5, 7, 140, 0.42f)),
+                listOf(c(14, 7, 380, 0.44f, 0, 0.4f), c(7, 9, 130, 0.42f))),
+            "rise_up" to listOf(
+                listOf(c(5, 14, 440, 0.48f, 0, 0.3f), c(14, 15, 160, 0.5f)),
+                listOf(c(7, 15, 400, 0.46f, 0, 0.28f), c(15, 16, 150, 0.5f))),
+            "side_shuffle" to listOf(
+                listOf(c(8, 10, 90, 0.46f, 50), c(10, 8, 90, 0.46f, 50), c(8, 11, 90, 0.48f, 50), c(11, 13, 160, 0.52f)),
+                listOf(c(10, 12, 90, 0.46f, 50), c(12, 10, 90, 0.46f, 50), c(10, 14, 180, 0.52f))),
+            "bounce_dance" to listOf(
+                listOf(c(7, 12, 130, 0.52f, 60), c(12, 9, 110, 0.46f, 60), c(9, 14, 190, 0.55f)),
+                listOf(c(5, 10, 140, 0.5f, 60), c(10, 13, 140, 0.52f, 60), c(13, 16, 220, 0.56f)))
         )
         val variants = patterns[key] ?: return
         play(ctx, pick("anim_" + key, variants), 0.13f)
