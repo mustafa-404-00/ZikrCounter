@@ -49,6 +49,22 @@ object SettingsPage {
         )
 
         root.addView(
+            ui.group(null, "رفيق يقين", "مساعد صغير فوق في النص يشجعك، من غير نت", true) { b ->
+                ui.addSwitch(
+                    b, "تشغيل الرفيق",
+                    "إيقافه بيرجع التطبيق زي ما كان بالظبط، وبياناته منفصلة عن بياناتك",
+                    CompanionPrefs.enabled(a)
+                ) { v ->
+                    CompanionPrefs.setEnabled(a, v)
+                    a.companionRebuild()
+                }
+                val pick = ui.btn("اختار رفيقك واسمه وطبعه", 1)
+                pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
+                b.addView(pick, ui.lp(10))
+            }, ui.lp(14)
+        )
+
+        root.addView(
             ui.group(Icons.DROP, "المظهر", "الثيم ووضع الشاشة", true) { b ->
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),

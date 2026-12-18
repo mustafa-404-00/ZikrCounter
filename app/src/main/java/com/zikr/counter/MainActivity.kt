@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     var homeHook: (() -> Unit)? = null
     private var subView: View? = null
     private var skyView: PrayerSkyView? = null
+    private var companion: CompanionOverlay? = null
     private var lastCount = -1
     private val countListener =
         SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
@@ -116,6 +117,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        companion?.refresh(userTapped = false)
         val t = usageText
         if (t != null) t.text = usageStatus()
         val h = homeHook
@@ -260,8 +262,22 @@ class MainActivity : Activity() {
             )
         )
 
-        setContentView(root)
+        // Companion layer on top (avatar at top centre, no frame). The app
+        // layout underneath is untouched; switching it off removes it fully.
+        val outer = FrameLayout(this)
+        outer.addView(
+            root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        val comp = CompanionOverlay(this)
+        companion = comp
+        outer.addView(comp.root)
+        setContentView(outer)
         select(start.coerceIn(0, tabs.size - 1))
+        comp.refresh(userTapped = false)
     }
 
     private fun select(i: Int) {
@@ -327,6 +343,12 @@ class MainActivity : Activity() {
         subView = null
         showPage(current)
     }
+
+    /** Open a main tab (used by the companion's quick actions). */
+    fun openTab(i: Int) = select(i.coerceIn(0, tabs.size - 1))
+
+    fun companionRebuild() = companion?.rebuild()
+    fun companionRefresh() = companion?.refresh(userTapped = false)
 
     fun registerPreview(tv: TextView) {
         previews.add(tv)
