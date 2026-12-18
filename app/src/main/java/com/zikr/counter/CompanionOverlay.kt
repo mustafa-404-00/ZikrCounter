@@ -434,7 +434,7 @@ class CompanionOverlay(private val a: MainActivity) {
         val want = ui.dp(74 + (msg.length * 2.0f).toInt())
         val w = want.coerceIn(minW, maxW)
         val textW = (w - ui.dp(if (elderly) 84 else 74)).coerceAtLeast(ui.dp(70))
-        val paint = android.graphics.Paint()
+        val paint = android.text.TextPaint()
         paint.textSize = (if (elderly) 15f else 12.5f) *
             a.resources.displayMetrics.scaledDensity
         paint.typeface = ui.bodyFace
@@ -1244,10 +1244,10 @@ class CompanionOverlay(private val a: MainActivity) {
                     if (toLeft) ui.dp(4).toFloat() else maxX() - ui.dp(4),
                     stageY, instant = reduceMotion, spin = false
                 )
-                handler.postDelayed({
+                handler.postDelayed(Runnable {
                     speechRelocating = false
                     showThought(msg, mood, question)
-                }, if (reduceMotion) 60 else 780)
+                }, if (reduceMotion) 60L else 780L)
                 return
             }
         }
