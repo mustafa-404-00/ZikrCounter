@@ -39,7 +39,8 @@ object CompanionChars {
         CompanionChar("palm", "النخلة", "كلاسيكية", "نخلة", "companion_palm.b64"),
         CompanionChar("book", "الكتاب", "كلاسيكية", "كتاب", "companion_book.b64"),
         CompanionChar("dome", "القبة", "رمضانية", "قبة", "companion_dome.b64"),
-        CompanionChar("date", "التمرة", "أطفال", "تمرة", "companion_date.b64")
+        CompanionChar("date", "التمرة", "أطفال", "تمرة", "companion_date.b64"),
+        CompanionChar("talga", "تلجة الأصلية", "مرحة", "تلجة", "companion_talga.b64")
     )
     val categories = listOf("هادئة", "مرحة", "رمضانية", "كلاسيكية", "أطفال")
 }
@@ -137,7 +138,7 @@ class CompanionView(c: Context) : View(c) {
         "dove", "owl" -> Triple(0.045f, 2.2f, 1.15f)
         "cloud" -> Triple(0.06f, 1.2f, 0.7f)
         "crescent", "star", "lantern" -> Triple(0.05f, 3.0f, 0.9f)
-        "snow", "cat", "date" -> Triple(0.035f, 2.6f, 1.25f)
+        "snow", "talga", "cat", "date" -> Triple(0.035f, 2.6f, 1.25f)
         "bead", "dome", "book" -> Triple(0.025f, 1.6f, 0.85f)
         else -> Triple(0.03f, 1.8f, 0.95f)
     }
