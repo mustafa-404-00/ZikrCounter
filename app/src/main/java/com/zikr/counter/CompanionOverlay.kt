@@ -161,6 +161,32 @@ class CompanionOverlay(private val a: MainActivity) {
     private var cheerView: TextView? = null
     private var lastCheerMs = 0L
     private var tapTotal = 0
+    private var bubbleColorIdx = 0
+
+    /** Full very-light pastel palette for the thought cloud: every
+     *  colour is pale enough that the dark text stays perfectly
+     *  readable. Rotates by mood so the bubble changes colour from
+     *  time to time; thought dots always match the cloud. */
+    private fun pastelFor(mood: CompanionMood): Int {
+        val palette = when (mood) {
+            CompanionMood.HAPPY -> listOf(
+                "#FFF0F5", "#FFF1E6", "#FFEDEA", "#FFF9DB", "#FFEAF3")
+            CompanionMood.CELEBRATE -> listOf(
+                "#FFF6D8", "#FFF9DB", "#E9FAF1", "#FFF0F5", "#FFF3D6")
+            CompanionMood.THINKING -> listOf(
+                "#EAF6FF", "#EEF7FF", "#F2EEFF", "#E8FBFF")
+            CompanionMood.SLEEPY -> listOf(
+                "#F3EFFF", "#F5EFFF", "#EEF2FF", "#F7EEFF")
+            CompanionMood.WORRIED -> listOf(
+                "#EDFAF3", "#EAF6FF", "#FFFFFF", "#EFFAF0")
+            CompanionMood.NORMAL -> listOf(
+                "#FFFFFF", "#FFF0F5", "#FFF6D8", "#EAF6FF", "#F3EFFF",
+                "#E9FAF1", "#FFF1E6", "#F2EEFF", "#FFF9DB", "#EEF7FF",
+                "#FFEDEA", "#EFFAF0")
+        }
+        bubbleColorIdx++
+        return Color.parseColor(palette[bubbleColorIdx % palette.size])
+    }
     private var lastDecision: CompanionDecision? = null
     private var lastInput: CompanionInput? = null
     private var bubbleShownAt = 0L
@@ -1096,6 +1122,12 @@ class CompanionOverlay(private val a: MainActivity) {
             }
         }
         val wrap = bubbleWrap ?: return
+        // pastel cloud + matching thought dots, rotating by mood
+        val cloudColor = pastelFor(mood)
+        bubbleBox?.background = CloudDrawable(cloudColor)
+        dot0?.background = CloudDrawable(cloudColor)
+        dot1?.background = CloudDrawable(cloudColor)
+        dot2?.background = CloudDrawable(cloudColor)
         bubbleText?.typeface = ui.bodyFace // the app's chosen font
         bubbleText?.text = msg
         bubbleHearts?.text = when (mood) {
@@ -1270,6 +1302,7 @@ class CompanionOverlay(private val a: MainActivity) {
         lastCheerMs = now
         val heartOptions = listOf("❤️🧡", "💜💙", "💛💚", "🩷💙")
         val hearts = heartOptions[rnd.nextInt(heartOptions.size)]
+        cheer.background = CloudDrawable(pastelFor(CompanionMood.HAPPY))
         cheer.text = hearts + " " + CompanionContent.pick(
             a, "cheer_short", 0, vars())
         cheer.typeface = android.graphics.Typeface.create(
