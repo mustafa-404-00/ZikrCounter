@@ -58,6 +58,16 @@ object SettingsPage {
                     CompanionPrefs.setEnabled(a, v)
                     a.companionRebuild()
                 }
+                ui.addSwitch(
+                    b, "أصوات الرفيق",
+                    "مؤثرات خفيفة لظهور كلامه والاحتفال والتنبيه قبل الفرض، وبتسكت مع الصامت ووقت الصلاة",
+                    CompanionPrefs.soundEnabled(a)
+                ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
+                ui.addSwitch(
+                    b, "أصوات الواجهة",
+                    "صوت خفيف جدًا لدوسات الأيقونات والأزرار والتنقل والشرائح والسويتشات",
+                    Sfx.uiEnabled(a)
+                ) { v -> Sfx.setUiEnabled(a, v) }
                 val pick = ui.btn("اختار رفيقك واسمه وطبعه", 1)
                 pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
                 b.addView(pick, ui.lp(10))

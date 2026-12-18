@@ -26,6 +26,9 @@ object CompanionPrefs {
     /** 0 = هادي, 1 = مرح, 2 = حازم */
     fun temperament(c: Context): Int = of(c).getInt("temp", 0).coerceIn(0, 2)
     fun setTemperament(c: Context, i: Int) = of(c).edit().putInt("temp", i).apply()
+    /** companion sound effects, on by default at low volume */
+    fun soundEnabled(c: Context): Boolean = of(c).getBoolean("snd_on", true)
+    fun setSoundEnabled(c: Context, v: Boolean) = of(c).edit().putBoolean("snd_on", v).apply()
 
     fun mutedToday(c: Context): Boolean =
         of(c).getString("mute_day", "") == dayKey(System.currentTimeMillis())
@@ -38,8 +41,10 @@ object CompanionPrefs {
         val keepName = p.getString("name", null)
         val keepTemp = p.getInt("temp", 0)
         val keepOn = p.getBoolean("on", true)
+        val keepSnd = p.getBoolean("snd_on", true)
         val e = p.edit().clear()
         e.putInt("char", keepChar).putInt("temp", keepTemp).putBoolean("on", keepOn)
+            .putBoolean("snd_on", keepSnd)
         if (keepName != null) e.putString("name", keepName)
         e.apply()
     }

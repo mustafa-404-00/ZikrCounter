@@ -36,6 +36,11 @@ object CompanionPage {
                     CompanionPrefs.setEnabled(a, v)
                     a.companionRebuild()
                 }
+                ui.addSwitch(
+                    b, "أصوات الرفيق",
+                    "مؤثرات خفيفة لكلامه واحتفاله، وبتسكت مع الصامت ووقت الصلاة",
+                    CompanionPrefs.soundEnabled(a)
+                ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
             }, ui.lp(14)
         )
 

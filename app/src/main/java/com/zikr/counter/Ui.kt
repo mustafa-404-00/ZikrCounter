@@ -191,6 +191,7 @@ class Ui(private val a: Activity) {
         arrow.rotation = if (startOpen) 180f else 0f
 
         head.setOnClickListener {
+            Sfx.tap(a)
             val open = body.visibility != View.VISIBLE
             if (open) {
                 body.alpha = 0f
@@ -236,7 +237,7 @@ class Ui(private val a: Activity) {
             }
 
             override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) { Sfx.slider(a) }
         })
         box.addView(row, lp(14))
         box.addView(bar)
@@ -268,7 +269,10 @@ class Ui(private val a: Activity) {
             states,
             intArrayOf(withAlpha(pal.accent, 110), withAlpha(pal.sub, 90))
         )
-        sw.setOnCheckedChangeListener { _, v -> onChange(v) }
+        sw.setOnCheckedChangeListener { _, v ->
+            if (v) Sfx.switchOn(a) else Sfx.switchOff(a)
+            onChange(v)
+        }
 
         row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(sw)
@@ -310,6 +314,7 @@ class Ui(private val a: Activity) {
         paint(selected)
         for (i in chips.indices) {
             chips[i].setOnClickListener {
+                Sfx.chip(a)
                 paint(i)
                 onPick(i)
             }
@@ -319,7 +324,12 @@ class Ui(private val a: Activity) {
 
     // kind: 0 = filled, 1 = tonal, 2 = danger tonal
     fun btn(label: String, kind: Int): Button {
-        val b = Button(a)
+        val b = object : Button(a) {
+            override fun performClick(): Boolean {
+                Sfx.tap(a)
+                return super.performClick()
+            }
+        }
         b.text = label
         b.textSize = 15f * fontScale
         b.typeface = boldFace

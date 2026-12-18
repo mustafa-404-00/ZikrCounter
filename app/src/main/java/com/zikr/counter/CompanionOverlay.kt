@@ -171,6 +171,7 @@ class CompanionOverlay(private val a: MainActivity) {
     private fun showBubble(decision: CompanionDecision, countAsSpoke: Boolean) {
         val bb = bubble ?: return
         bb.text = decision.message
+        playDecisionSound(decision)
         bb.visibility = View.VISIBLE
         bb.alpha = 0f
         bb.translationY = -ui.dp(6).toFloat()
@@ -181,7 +182,28 @@ class CompanionOverlay(private val a: MainActivity) {
         handler.postDelayed(hideBubble, 14_000)
     }
 
+    /**
+     * Companion sound for a spoken bubble. Silent when muted today, late at
+     * night, or in the first minutes after the adhan; Sfx itself also
+     * respects silent/vibrate and never plays over adhan/reminder audio.
+     */
+    private fun playDecisionSound(decision: CompanionDecision) {
+        if (CompanionPrefs.mutedToday(a)) return
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (hour >= 23 || hour < 4) return
+        val cur = AdhanSchedule.current(a, System.currentTimeMillis())
+        if (cur != null && (System.currentTimeMillis() - cur.second) / 60000L in 0..9) return
+        when (decision.mood) {
+            CompanionMood.CELEBRATE -> Sfx.companionCelebrate(a)
+            CompanionMood.HAPPY -> Sfx.companionHappy(a)
+            CompanionMood.WORRIED -> Sfx.companionPrayerSoon(a)
+            CompanionMood.SLEEPY -> Sfx.companionSleep(a)
+            else -> Sfx.companionBubble(a)
+        }
+    }
+
     private fun onAvatarTap() {
+        if (!CompanionPrefs.mutedToday(a)) Sfx.companionTap(a)
         if (panelOpen) {
             closePanel()
             return
