@@ -18,7 +18,7 @@ object CompanionPage {
     fun build(a: MainActivity): View {
         val ui = a.ui
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("رفيق يقين", "اختار رفيقك واسمه وطبعه، وكل ده على جهازك من غير نت"))
+        root.addView(ui.pageTitle("رفيق يقين", "كل اختيار الرفيق وإعداداته هنا في صفحة واحدة، على جهازك من غير نت"))
 
         // back
         val back = ui.btn("رجوع", 1)
@@ -27,7 +27,7 @@ object CompanionPage {
 
         // on/off
         root.addView(
-            ui.group(null, "الرفيق", "يتجول حواليك ويشجعك، ودوسة عليه تخليه يتكلم في فقاعة", true) { b ->
+            ui.group(null, "تشغيل الرفيق وأصواته وتجوله", "يتجول حواليك ويشجعك، ودوسة عليه تخليه يتكلم في فقاعة تفكير", true) { b ->
                 ui.addSwitch(
                     b, "تشغيل الرفيق",
                     "إيقافه بيرجع التطبيق زي ما كان بالظبط، من غير ما يمس بياناتك",
@@ -38,7 +38,7 @@ object CompanionPage {
                 }
                 ui.addSwitch(
                     b, "أصوات الرفيق",
-                    "مؤثرات خفيفة لكلامه واحتفاله، وبتسكت مع الصامت ووقت الصلاة",
+                    "مؤثرات خفيفة وهادية لكلامه واحتفاله، وبتسكت مع الصامت ووقت الصلاة وبره التطبيق",
                     CompanionPrefs.soundEnabled(a)
                 ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
                 ui.addSwitch(
@@ -97,6 +97,7 @@ object CompanionPage {
                 nameInput.background = ui.round(ui.pal.chip, 14)
                 nameInput.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
                 nameInput.textSize = if (ui.elderly) 18f else 15.5f
+                nameInput.typeface = ui.bodyFace
                 b.addView(nameInput, ui.lp(8))
                 val save = ui.btn("احفظ الاسم", 0)
                 save.setOnClickListener {

@@ -254,6 +254,11 @@ object Sfx {
 
     // ---------- engine ----------
 
+    /** Master level for every companion sound: half the previous
+     *  amplitude (about -6 dB), clearly quieter at the user's request,
+     *  with all variety and animation sync unchanged. */
+    private const val MASTER_GAIN = 0.5f
+
     private fun play(c: Context, chirps: List<Chirp>, amp: Float) {
         if (!foreground) return // companion is silent outside the app
         if (!CompanionPrefs.soundEnabled(c)) return
@@ -264,7 +269,7 @@ object Sfx {
         if (am.isMusicActive) return // never over adhan / reminder / counting
         lastPlayMs = now
         Thread {
-            try { render(chirps, amp) } catch (_: Exception) { }
+            try { render(chirps, amp * MASTER_GAIN) } catch (_: Exception) { }
         }.start()
     }
 

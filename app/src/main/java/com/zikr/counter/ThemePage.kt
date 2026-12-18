@@ -49,47 +49,13 @@ object SettingsPage {
         )
 
         root.addView(
-            ui.group(null, "رفيق يقين", "مساعد صغير فوق في النص يشجعك، من غير نت", true) { b ->
-                ui.addSwitch(
-                    b, "تشغيل الرفيق",
-                    "إيقافه بيرجع التطبيق زي ما كان بالظبط، وبياناته منفصلة عن بياناتك",
-                    CompanionPrefs.enabled(a)
-                ) { v ->
-                    CompanionPrefs.setEnabled(a, v)
-                    a.companionRebuild()
-                }
-                ui.addSwitch(
-                    b, "أصوات الرفيق",
-                    "مؤثرات خفيفة لظهور كلامه والاحتفال والتنبيه قبل الفرض، وبتسكت مع الصامت ووقت الصلاة",
-                    CompanionPrefs.soundEnabled(a)
-                ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
-                ui.addSwitch(
-                    b, "تجول الرفيق",
-                    "يتحرك حواليك أثناء تصفح التطبيق ويطلع من الجوانب، أو اقفله عشان يثبت فوق في النص",
-                    CompanionPrefs.roamEnabled(a)
-                ) { v ->
-                    CompanionPrefs.setRoamEnabled(a, v)
-                    a.companionRebuild()
-                }
-                val pick = ui.btn("اختار رفيقك واسمه وطبعه", 1)
+            ui.group(null, "رفيق يقين", "اختيار الرفيق وكل إعداداته في صفحة واحدة مرتبة", true) { b ->
+                val pick = ui.btn("اختار رفيقك وإعداداته", 1)
                 pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
                 b.addView(pick, ui.lp(10))
-                val mute = ui.btn("اسكت الرفيق النهارده", 1)
-                mute.setOnClickListener {
-                    CompanionPrefs.muteToday(a)
-                    android.widget.Toast.makeText(a, "الرفيق هيسكت لآخر النهارده",
-                        android.widget.Toast.LENGTH_SHORT).show()
-                }
-                b.addView(mute, ui.lp(8))
-                val clear = ui.btn("امسح ذاكرة الرفيق المتعلمة", 2)
-                clear.setOnClickListener {
-                    CompanionPrefs.clearMemory(a)
-                    a.companionRefresh()
-                    android.widget.Toast.makeText(a,
-                        "ذاكرة الرفيق اتمسحت، وبيانات التطبيق زي ما هي",
-                        android.widget.Toast.LENGTH_LONG).show()
-                }
-                b.addView(clear, ui.lp(8))
+                b.addView(ui.note(
+                    "المعرض بالفئات والاسم والطبع ومفاتيح التشغيل والصوت والتجول والكتم ومسح الذاكرة، كلها هناك في مكان واحد."
+                ), ui.lp(8))
             }, ui.lp(14)
         )
 
