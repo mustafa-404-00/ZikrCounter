@@ -1314,7 +1314,7 @@ class CompanionOverlay(private val a: MainActivity) {
             val cx = av.translationX + size / 2f
             var x = cx - cheer.width / 2f
             x = x.coerceIn(ui.dp(6).toFloat(),
-                maxOf(ui.dp(6).toFloat(), root.width - cheer.width - ui.dp(6)))
+                maxOf(ui.dp(6).toFloat(), (root.width - cheer.width - ui.dp(6)).toFloat()))
             var y = av.translationY - cheer.height - ui.dp(10)
             if (y < ui.dp(6)) y = av.translationY + size + ui.dp(10)
             cheer.translationX = x; cheer.translationY = y
