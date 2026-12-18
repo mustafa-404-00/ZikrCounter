@@ -71,19 +71,17 @@ class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
     private fun puffs(b: Rect): List<Triple<Float, Float, Float>> {
         val w = b.width().toFloat(); val h = b.height().toFloat()
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
-        val ix = w * 0.34f; val iy = h * 0.26f
+        val ix = w * 0.32f; val iy = h * 0.22f
         val out = ArrayList<Triple<Float, Float, Float>>()
-        val n = maxOf(3, (w / (h * 0.42f)).toInt())
+        val n = maxOf(3, (w / (h * 0.62f)).toInt())
         for (i in 0..n) {
             val x = cx - ix + 2f * ix * i / n
-            val r = h * (0.24f + 0.05f * kotlin.math.sin(i * 2.1f))
+            val r = h * (0.30f + 0.06f * kotlin.math.sin(i * 1.9f + 0.5f))
             out.add(Triple(x, cy - iy, r))
-            out.add(Triple(x, cy + iy, r * 0.92f))
+            out.add(Triple(x, cy + iy * 0.9f, r * 0.85f))
         }
         for (s in intArrayOf(-1, 1)) {
-            out.add(Triple(cx + s * ix, cy, h * 0.23f))
-            out.add(Triple(cx + s * ix * 0.98f, cy - iy * 0.55f, h * 0.20f))
-            out.add(Triple(cx + s * ix * 0.98f, cy + iy * 0.55f, h * 0.20f))
+            out.add(Triple(cx + s * ix, cy, h * 0.27f))
         }
         return out
     }
@@ -96,8 +94,8 @@ class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
             return
         }
         canvas.drawRoundRect(
-            RectF(cx - w * 0.36f - grow, cy - h * 0.30f - grow,
-                cx + w * 0.36f + grow, cy + h * 0.30f + grow),
+            RectF(cx - w * 0.34f - grow, cy - h * 0.28f - grow,
+                cx + w * 0.34f + grow, cy + h * 0.28f + grow),
             h * 0.30f, h * 0.30f, p
         )
         for ((x, y, r) in puffs(b)) canvas.drawCircle(x, y, r + grow, p)
@@ -127,6 +125,17 @@ class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
     @Deprecated("deprecated") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+
+/** 34 distinct companion animations, chosen by situation/dialogue. */
+enum class CompanionAnim {
+    FLOAT, BREATHE, BLINK, TILT_RIGHT, TILT_LEFT, SPIN, SPIN_REVERSE,
+    HOP_SMALL, HOP_CELEBRATE, LAND_SQUASH, BOUNCE_BACK, WORRY_SHAKE,
+    SLEEPY_SINK, YAWN, THINK_TILT, TALK_PULSE, LAUGH, HEARTS_JOY,
+    STARS_CELEBRATE, ROAM_LAUNCH, ROAM_ARRIVE, PEEK_RIGHT, PEEK_LEFT,
+    HIDE_PEEK, DRAG_TILT, DROP_SETTLE, TAP_BOUNCE, TAP_RAPID, GREET_BOW,
+    FAREWELL_DRIFT, RETURN_JOY, PRAYER_ATTENTION, COUNT_CHEER, QUESTION_BOB
+}
+
 class CompanionOverlay(private val a: MainActivity) {
 
     val root = FrameLayout(a)
@@ -137,6 +146,7 @@ class CompanionOverlay(private val a: MainActivity) {
     private var bubbleBox: LinearLayout? = null
     private var bubbleText: TextView? = null
     private var replyRow: LinearLayout? = null
+    private var dot0: View? = null
     private var dot1: View? = null
     private var dot2: View? = null
     private var lastDecision: CompanionDecision? = null
@@ -233,6 +243,7 @@ class CompanionOverlay(private val a: MainActivity) {
         build()
         handler.postDelayed(wanderTick, 12_000)
         handler.postDelayed(countTick, 6_000)
+        handler.postDelayed(ambientTick, 10_000)
         handler.postDelayed(speakTick, 20_000)
         handler.postDelayed({ welcomeIfNeeded() }, 900)
     }
@@ -285,15 +296,16 @@ class CompanionOverlay(private val a: MainActivity) {
             wrap.addView(d, FrameLayout.LayoutParams(ui.dp(dpSize), ui.dp(dpSize)))
             return d
         }
-        val d2 = dot(16)   // bigger dot, nearer the bubble
-        val d1 = dot(9)    // small dot, nearest the companion
+        val d2 = dot(17)   // biggest dot, nearest the bubble
+        val d1 = dot(11)   // middle dot
+        val d0 = dot(6)    // smallest dot, nearest the companion
 
         root.addView(
             wrap,
             FrameLayout.LayoutParams(bubbleWidth(), ui.dp(if (elderly) 240 else 210))
         )
         bubbleWrap = wrap; bubbleBox = bb; bubbleText = bt; replyRow = rr
-        dot1 = d1; dot2 = d2
+        dot0 = d0; dot1 = d1; dot2 = d2
 
         // ---- avatar (no frame) ----
         val av = CompanionView(a)
@@ -401,7 +413,7 @@ class CompanionOverlay(private val a: MainActivity) {
         val avCx = av.translationX + size / 2f
         // below the companion normally; above when it roams low
         bubbleAbove = av.translationY > root.height * 0.52f
-        val dotsH = ui.dp(30).toFloat()
+        val dotsH = ui.dp(40).toFloat()
         val wx = (avCx - bw / 2f).coerceIn(ui.dp(8).toFloat(),
             maxOf(ui.dp(8).toFloat(), root.width - bw - ui.dp(8)))
         val wy = if (bubbleAbove) av.translationY - bh - ui.dp(2)
@@ -411,6 +423,7 @@ class CompanionOverlay(private val a: MainActivity) {
             maxOf(ui.dp(4).toFloat(), root.height - bh - ui.dp(70)))
         // dots between companion and bubble, growing toward the bubble
         val bb = bubbleBox ?: return
+        val d0 = dot0 ?: return
         val d1 = dot1 ?: return
         val d2 = dot2 ?: return
         val relCx = (avCx - wx).coerceIn(ui.dp(26).toFloat(), bw - ui.dp(26))
@@ -418,11 +431,13 @@ class CompanionOverlay(private val a: MainActivity) {
             // bubble on top, dots below it descending to the companion
             bb.translationY = 0f
             val bbH = bbH0
-            d2.translationX = relCx - ui.dp(8); d2.translationY = bbH + ui.dp(3)
-            d1.translationX = relCx - ui.dp(4); d1.translationY = bbH + ui.dp(23)
+            d2.translationX = relCx - ui.dp(22); d2.translationY = bbH + ui.dp(2)
+            d1.translationX = relCx - ui.dp(13); d1.translationY = bbH + ui.dp(20)
+            d0.translationX = relCx - ui.dp(7); d0.translationY = bbH + ui.dp(33)
         } else {
-            d1.translationX = relCx - ui.dp(4); d1.translationY = ui.dp(0).toFloat()
-            d2.translationX = relCx - ui.dp(8); d2.translationY = ui.dp(13).toFloat()
+            d0.translationX = relCx - ui.dp(3); d0.translationY = ui.dp(0).toFloat()
+            d1.translationX = relCx - ui.dp(9); d1.translationY = ui.dp(8).toFloat()
+            d2.translationX = relCx - ui.dp(19); d2.translationY = ui.dp(19).toFloat()
             bb.translationY = dotsH
         }
     }
@@ -801,6 +816,104 @@ class CompanionOverlay(private val a: MainActivity) {
         }
     }
 
+
+    private var animRunning = false
+
+    /** Play one of the 34 named animations: each has its own timing,
+     *  rotation, hop height, squash and wiggle rhythm, with its synced
+     *  cartoon sound. Smooth return to rest; respects reduce-motion. */
+    fun playAnim(anim: CompanionAnim) {
+        val av = avatar ?: return
+        if (reduceMotion || animRunning) return
+        if (!quietHours() && !CompanionPrefs.mutedToday(a))
+            Sfx.companionAnim(a, anim.name.lowercase())
+        // duration, hopPx, rotDeg, squash, wiggleCycles, spinTurns
+        val p = when (anim) {
+            CompanionAnim.FLOAT -> floatArrayOf(2600f, 7f, 3f, 0.02f, 1f, 0f)
+            CompanionAnim.BREATHE -> floatArrayOf(3200f, 2f, 0f, 0.05f, 1f, 0f)
+            CompanionAnim.BLINK -> floatArrayOf(650f, 0f, 0f, 0.16f, 1f, 0f)
+            CompanionAnim.TILT_RIGHT -> floatArrayOf(1400f, 3f, 13f, 0.02f, 1f, 0f)
+            CompanionAnim.TILT_LEFT -> floatArrayOf(1400f, 3f, -13f, 0.02f, 1f, 0f)
+            CompanionAnim.SPIN -> floatArrayOf(760f, 26f, 0f, 0.05f, 1f, 1f)
+            CompanionAnim.SPIN_REVERSE -> floatArrayOf(760f, 26f, 0f, 0.05f, 1f, -1f)
+            CompanionAnim.HOP_SMALL -> floatArrayOf(520f, 30f, 6f, 0.08f, 1f, 0f)
+            CompanionAnim.HOP_CELEBRATE -> floatArrayOf(900f, 52f, 10f, 0.12f, 2f, 0f)
+            CompanionAnim.LAND_SQUASH -> floatArrayOf(560f, 4f, 0f, 0.20f, 2f, 0f)
+            CompanionAnim.BOUNCE_BACK -> floatArrayOf(820f, 20f, -7f, 0.14f, 3f, 0f)
+            CompanionAnim.WORRY_SHAKE -> floatArrayOf(700f, 2f, 5f, 0.03f, 6f, 0f)
+            CompanionAnim.SLEEPY_SINK -> floatArrayOf(3000f, -8f, 6f, 0.04f, 1f, 0f)
+            CompanionAnim.YAWN -> floatArrayOf(2100f, -4f, -8f, 0.10f, 1f, 0f)
+            CompanionAnim.THINK_TILT -> floatArrayOf(2400f, 3f, 11f, 0.02f, 2f, 0f)
+            CompanionAnim.TALK_PULSE -> floatArrayOf(1100f, 6f, 4f, 0.06f, 4f, 0f)
+            CompanionAnim.LAUGH -> floatArrayOf(950f, 14f, 8f, 0.10f, 5f, 0f)
+            CompanionAnim.HEARTS_JOY -> floatArrayOf(1200f, 34f, 8f, 0.09f, 2f, 0f)
+            CompanionAnim.STARS_CELEBRATE -> floatArrayOf(1400f, 48f, 0f, 0.11f, 2f, 1f)
+            CompanionAnim.ROAM_LAUNCH -> floatArrayOf(620f, 24f, -12f, 0.10f, 1f, 0f)
+            CompanionAnim.ROAM_ARRIVE -> floatArrayOf(700f, 16f, 9f, 0.13f, 2f, 0f)
+            CompanionAnim.PEEK_RIGHT -> floatArrayOf(1500f, 4f, 16f, 0.03f, 1f, 0f)
+            CompanionAnim.PEEK_LEFT -> floatArrayOf(1500f, 4f, -16f, 0.03f, 1f, 0f)
+            CompanionAnim.HIDE_PEEK -> floatArrayOf(1700f, 2f, 18f, 0.04f, 2f, 0f)
+            CompanionAnim.DRAG_TILT -> floatArrayOf(600f, 6f, 14f, 0.05f, 2f, 0f)
+            CompanionAnim.DROP_SETTLE -> floatArrayOf(780f, 8f, -5f, 0.17f, 3f, 0f)
+            CompanionAnim.TAP_BOUNCE -> floatArrayOf(540f, 28f, 7f, 0.10f, 1f, 0f)
+            CompanionAnim.TAP_RAPID -> floatArrayOf(800f, 18f, 9f, 0.09f, 4f, 0f)
+            CompanionAnim.GREET_BOW -> floatArrayOf(1300f, 10f, 0f, 0.12f, 1f, 0f)
+            CompanionAnim.FAREWELL_DRIFT -> floatArrayOf(2600f, 12f, -9f, 0.03f, 1f, 0f)
+            CompanionAnim.RETURN_JOY -> floatArrayOf(1500f, 44f, 0f, 0.10f, 2f, 1f)
+            CompanionAnim.PRAYER_ATTENTION -> floatArrayOf(1600f, 8f, 0f, 0.05f, 2f, 0f)
+            CompanionAnim.COUNT_CHEER -> floatArrayOf(900f, 32f, 8f, 0.09f, 2f, 0f)
+            CompanionAnim.QUESTION_BOB -> floatArrayOf(1300f, 12f, 10f, 0.04f, 2f, 0f)
+        }
+        animRunning = true
+        val baseY = av.translationY
+        val va = ValueAnimator.ofFloat(0f, 1f)
+        va.duration = p[0].toLong()
+        va.interpolator = AccelerateDecelerateInterpolator()
+        va.addUpdateListener { v ->
+            val t = v.animatedValue as Float
+            val arc = kotlin.math.sin(t * Math.PI).toFloat()
+            val wig = kotlin.math.sin(t * Math.PI * 2 * p[4]).toFloat()
+            av.translationY = baseY - arc * ui.dp(p[1].toInt())
+            av.rotation = if (p[5] != 0f) t * 360f * p[5]
+                else wig * p[2] * arc
+            av.scaleX = 1f - arc * p[3] * 0.6f
+            av.scaleY = 1f + arc * p[3] - if (t > 0.9f) p[3] * 0.7f else 0f
+            positionBubble()
+        }
+        va.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                animRunning = false
+                av.translationY = baseY; av.rotation = 0f
+                av.animate().scaleX(1f).scaleY(1f).setDuration(220)
+                    .setInterpolator(OvershootInterpolator(2.2f)).start()
+                positionBubble()
+            }
+        })
+        va.start()
+        if (anim == CompanionAnim.HEARTS_JOY) burstHearts(big = false)
+        if (anim == CompanionAnim.STARS_CELEBRATE) burstHearts(big = true)
+    }
+
+    /** Ambient life: a gentle named animation every so often while
+     *  browsing, so the companion always feels present. */
+    private val ambientTick = object : Runnable {
+        override fun run() {
+            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow &&
+                bubbleWrap?.visibility != View.VISIBLE && !quietHours()
+            ) {
+                val idle = listOf(
+                    CompanionAnim.FLOAT, CompanionAnim.BREATHE,
+                    CompanionAnim.BLINK, CompanionAnim.TILT_RIGHT,
+                    CompanionAnim.TILT_LEFT, CompanionAnim.THINK_TILT,
+                    CompanionAnim.HOP_SMALL, CompanionAnim.PEEK_RIGHT,
+                    CompanionAnim.PEEK_LEFT, CompanionAnim.YAWN
+                )
+                playAnim(idle[rnd.nextInt(idle.size)])
+            }
+            handler.postDelayed(this, 9_000 + rnd.nextLong(8_000))
+        }
+    }
+
     // ---------- thought bubble ----------
 
     private fun showThought(
@@ -862,7 +975,7 @@ class CompanionOverlay(private val a: MainActivity) {
         wrap.post {
             positionBubble()
             // dots grow in sequence, then the bubble pops
-            val parts = listOfNotNull(dot1, dot2, bubbleBox)
+            val parts = listOfNotNull(dot0, dot1, dot2, bubbleBox)
             if (reduceMotion) {
                 parts.forEach { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
             } else {
@@ -878,8 +991,15 @@ class CompanionOverlay(private val a: MainActivity) {
             }
             positionBubble()
         }
-        if (mood == CompanionMood.CELEBRATE) burstHearts(big = true)
-        else if (mood == CompanionMood.HAPPY) burstHearts(big = false)
+        when {
+            question != null -> playAnim(CompanionAnim.QUESTION_BOB)
+            mood == CompanionMood.CELEBRATE -> playAnim(CompanionAnim.STARS_CELEBRATE)
+            mood == CompanionMood.HAPPY -> playAnim(CompanionAnim.HEARTS_JOY)
+            mood == CompanionMood.WORRIED -> playAnim(CompanionAnim.PRAYER_ATTENTION)
+            mood == CompanionMood.SLEEPY -> playAnim(CompanionAnim.YAWN)
+            mood == CompanionMood.THINKING -> playAnim(CompanionAnim.THINK_TILT)
+            else -> playAnim(CompanionAnim.TALK_PULSE)
+        }
         bubbleShownAt = System.currentTimeMillis()
         handler.removeCallbacks(hideBubble)
         handler.postDelayed(hideBubble, if (question != null) 24_000 else 12_000)
@@ -891,7 +1011,7 @@ class CompanionOverlay(private val a: MainActivity) {
         if (!CompanionPrefs.mutedToday(a) && !quietHours())
             Sfx.companionBubbleHide(a)
         if (reduceMotion) { wrap.visibility = View.GONE; return }
-        val parts = listOfNotNull(bubbleBox, dot2, dot1) // reverse sequence
+        val parts = listOfNotNull(bubbleBox, dot2, dot1, dot0) // reverse sequence
         parts.forEachIndexed { i, v ->
             v.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f)
                 .setStartDelay(i * 90L).setDuration(200)

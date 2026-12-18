@@ -181,6 +181,51 @@ object Sfx {
         listOf(c(5, 7, 110, 0.58f, 40), c(7, 9, 110, 0.6f, 40), c(9, 12, 180, 0.65f))
     )), 0.15f)
 
+
+    /** Synced cartoon sound for each of the 34 named animations, plus
+     *  extra delight sounds — 42 distinct named events in total with the
+     *  functions above, each with variants, never repeated back-to-back. */
+    fun companionAnim(ctx: Context, key: String) {
+        val patterns: Map<String, List<List<Chirp>>> = mapOf(
+            "float" to listOf(listOf(c(8, 10, 420, 0.32f, 0, 0.35f)), listOf(c(9, 11, 460, 0.3f, 0, 0.4f))),
+            "breathe" to listOf(listOf(c(5, 7, 520, 0.28f, 0, 0.5f), c(7, 5, 520, 0.24f, 0, 0.5f))),
+            "blink" to listOf(listOf(c(13, 13, 55, 0.35f)), listOf(c(14, 14, 50, 0.32f))),
+            "tilt_right" to listOf(listOf(c(8, 10, 240, 0.4f)), listOf(c(9, 11, 220, 0.38f))),
+            "tilt_left" to listOf(listOf(c(10, 8, 240, 0.4f)), listOf(c(11, 9, 220, 0.38f))),
+            "spin" to listOf(listOf(c(5, 14, 420, 0.42f, 0, 0.25f))),
+            "spin_reverse" to listOf(listOf(c(14, 5, 420, 0.42f, 0, 0.25f))),
+            "hop_small" to listOf(listOf(c(7, 11, 180, 0.45f, 0, 0.15f))),
+            "hop_celebrate" to listOf(listOf(c(5, 9, 160, 0.55f), c(9, 13, 200, 0.6f))),
+            "land_squash" to listOf(listOf(c(6, 3, 160, 0.55f, 0, 0.45f))),
+            "bounce_back" to listOf(listOf(c(9, 6, 130, 0.5f), c(6, 10, 180, 0.52f))),
+            "worry_shake" to listOf(listOf(c(10, 9, 90, 0.4f, 40), c(9, 10, 90, 0.4f, 40), c(10, 8, 140, 0.42f))),
+            "sleepy_sink" to listOf(listOf(c(7, 4, 620, 0.34f, 0, 0.3f))),
+            "yawn" to listOf(listOf(c(6, 9, 380, 0.36f, 0, 0.45f), c(9, 5, 460, 0.34f, 0, 0.45f))),
+            "think_tilt" to listOf(listOf(c(8, 8, 110, 0.38f, 90), c(10, 10, 110, 0.38f, 90), c(11, 12, 160, 0.42f))),
+            "talk_pulse" to listOf(listOf(c(10, 11, 80, 0.4f, 60), c(11, 10, 80, 0.38f, 60), c(10, 12, 110, 0.42f))),
+            "laugh" to listOf(listOf(c(12, 13, 80, 0.5f, 50), c(12, 13, 80, 0.52f, 50), c(13, 15, 140, 0.55f))),
+            "hearts_joy" to listOf(listOf(c(7, 10, 130, 0.55f), c(10, 13, 130, 0.58f), c(13, 15, 200, 0.6f))),
+            "stars_celebrate" to listOf(listOf(c(5, 8, 110, 0.6f, 30), c(8, 11, 110, 0.62f, 30), c(11, 14, 110, 0.65f, 30), c(14, 17, 280, 0.7f))),
+            "roam_launch" to listOf(listOf(c(8, 14, 280, 0.34f, 0, 0.6f))),
+            "roam_arrive" to listOf(listOf(c(12, 9, 190, 0.4f, 0, 0.35f), c(9, 11, 120, 0.45f))),
+            "peek_right" to listOf(listOf(c(9, 12, 200, 0.42f, 0, 0.3f))),
+            "peek_left" to listOf(listOf(c(12, 9, 200, 0.42f, 0, 0.3f))),
+            "hide_peek" to listOf(listOf(c(11, 8, 260, 0.38f, 0, 0.4f), c(8, 11, 180, 0.4f))),
+            "drag_tilt" to listOf(listOf(c(9, 11, 150, 0.42f, 0, 0.25f))),
+            "drop_settle" to listOf(listOf(c(8, 5, 150, 0.52f, 0, 0.4f), c(5, 8, 130, 0.46f))),
+            "tap_bounce" to listOf(listOf(c(8, 12, 130, 0.55f), c(12, 10, 90, 0.45f))),
+            "tap_rapid" to listOf(listOf(c(10, 12, 70, 0.5f, 40), c(11, 13, 70, 0.52f, 40), c(12, 15, 120, 0.55f))),
+            "greet_bow" to listOf(listOf(c(5, 8, 200, 0.55f, 50), c(8, 12, 260, 0.6f))),
+            "farewell_drift" to listOf(listOf(c(10, 8, 320, 0.4f, 60), c(8, 5, 420, 0.36f))),
+            "return_joy" to listOf(listOf(c(5, 9, 140, 0.62f, 40), c(9, 12, 140, 0.65f, 40), c(12, 16, 300, 0.7f))),
+            "prayer_attention" to listOf(listOf(c(8, 8, 220, 0.48f, 110), c(8, 10, 300, 0.5f))),
+            "count_cheer" to listOf(listOf(c(7, 10, 120, 0.55f), c(10, 13, 170, 0.58f))),
+            "question_bob" to listOf(listOf(c(8, 10, 140, 0.48f, 60), c(10, 14, 210, 0.54f)))
+        )
+        val variants = patterns[key] ?: return
+        play(ctx, pick("anim_" + key, variants), 0.13f)
+    }
+
     // ---------- engine ----------
 
     private fun play(c: Context, chirps: List<Chirp>, amp: Float) {
