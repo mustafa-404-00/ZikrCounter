@@ -763,6 +763,44 @@ class CompanionOverlay(private val a: MainActivity) {
         }
     }
 
+    /** Coloured hearts (and a star or two) float up from the companion
+     *  on joy/celebration — pure delight, removed after the animation. */
+    private fun burstHearts(big: Boolean) {
+        if (reduceMotion) return
+        val av = avatar ?: return
+        val hearts = listOf("❤️", "🧡", "💛", "💚", "💙", "💜", "🤍", "✨", "🌟")
+        val count = if (big) 14 else 7
+        val cx = av.translationX + avatarSize() / 2f
+        val cy = av.translationY + avatarSize() * 0.25f
+        repeat(count) { i ->
+            val tv = TextView(a)
+            tv.text = hearts[rnd.nextInt(hearts.size)]
+            tv.textSize = if (big) 17f + rnd.nextInt(9) else 14f + rnd.nextInt(7)
+            val lp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.gravity = Gravity.TOP or Gravity.START
+            root.addView(tv, lp)
+            tv.translationX = cx + (rnd.nextInt(61) - 30)
+            tv.translationY = cy
+            tv.alpha = 0f
+            val driftX = (rnd.nextInt(141) - 70).toFloat()
+            val rise = ui.dp(90 + rnd.nextInt(80)).toFloat()
+            tv.animate().alpha(1f).setStartDelay(i * 55L).setDuration(220)
+                .withEndAction {
+                    tv.animate().alpha(0f)
+                        .translationX(tv.translationX + driftX)
+                        .translationY(cy - rise)
+                        .rotation((rnd.nextInt(61) - 30).toFloat())
+                        .setDuration(1250 + rnd.nextInt(500).toLong())
+                        .setInterpolator(DecelerateInterpolator())
+                        .withEndAction { root.removeView(tv) }
+                        .start()
+                }.start()
+        }
+    }
+
     // ---------- thought bubble ----------
 
     private fun showThought(
@@ -840,6 +878,8 @@ class CompanionOverlay(private val a: MainActivity) {
             }
             positionBubble()
         }
+        if (mood == CompanionMood.CELEBRATE) burstHearts(big = true)
+        else if (mood == CompanionMood.HAPPY) burstHearts(big = false)
         bubbleShownAt = System.currentTimeMillis()
         handler.removeCallbacks(hideBubble)
         handler.postDelayed(hideBubble, if (question != null) 24_000 else 12_000)

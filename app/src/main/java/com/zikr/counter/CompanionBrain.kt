@@ -282,6 +282,11 @@ object CompanionBrain {
                 "عملت " + inp.wirdToday + "، فاضل " + wirdLeft + " ونحتفل",
                 "وردك " + inp.wirdToday + " من " + inp.wirdMin + "، كمّل للآخر"),
             CompanionAction.WIRD, "كمّل الورد", "encourage", 40))
+        // Pure delight + a dua for the user join the rotation.
+        candidates.add(CompanionDecision(true, CompanionMood.HAPPY,
+            "يومك يستاهل بهجة", CompanionAction.NONE, "", "joy_general", 34))
+        candidates.add(CompanionDecision(true, CompanionMood.THINKING,
+            "دعيت لك من قلبي", CompanionAction.NONE, "", "dua_user", 35))
         if (inp.userTapped) {
             candidates.add(CompanionDecision(true, CompanionMood.HAPPY,
                 "أنا هنا، ما تقلقش", CompanionAction.NONE, "", "tap_tease", 38))
