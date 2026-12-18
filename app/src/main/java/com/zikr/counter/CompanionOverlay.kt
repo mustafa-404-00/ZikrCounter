@@ -516,7 +516,7 @@ class CompanionOverlay(private val a: MainActivity) {
                 val chip = TextView(a)
                 chip.text = label
                 chip.textSize = if (ui.elderly) 14.5f else 12.5f
-                chip.typeface = ui.boldFace
+                chip.typeface = android.graphics.Typeface.DEFAULT_BOLD
                 chip.setTextColor(ui.pal.accent)
                 chip.background = ui.round(ui.withAlpha(ui.pal.accent, 34), 999)
                 chip.gravity = Gravity.CENTER
