@@ -774,7 +774,10 @@ class CompanionOverlay(private val a: MainActivity) {
             userTapped = userTapped,
             recentTopics = CompanionMemory.recentTopics(a),
             adhkarMorningSaidToday = CompanionMemory.adhkarSaidToday(a, "adhkar_morning"),
-            adhkarEveningSaidToday = CompanionMemory.adhkarSaidToday(a, "adhkar_evening")
+            adhkarEveningSaidToday = CompanionMemory.adhkarSaidToday(a, "adhkar_evening"),
+            predictedWeakDay = CompanionMemory.predictedWeakToday(a),
+            suggestedLightWird = maxOf(33, min / 3),
+            bestSpeakHour = CompanionMemory.bestSpeakHour(a)
         )
     }
 
@@ -1265,7 +1268,8 @@ class CompanionOverlay(private val a: MainActivity) {
         val cheer = cheerView ?: return
         if (root.width == 0) return
         lastCheerMs = now
-        val hearts = listOf("❤️🧡", "💜💙", "💛💚", "🩷💙").random(rnd)
+        val heartOptions = listOf("❤️🧡", "💜💙", "💛💚", "🩷💙")
+        val hearts = heartOptions[rnd.nextInt(heartOptions.size)]
         cheer.text = hearts + " " + CompanionContent.pick(
             a, "cheer_short", 0, vars())
         cheer.typeface = android.graphics.Typeface.create(

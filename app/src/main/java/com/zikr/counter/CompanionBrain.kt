@@ -93,7 +93,12 @@ data class CompanionInput(
     val recentTopics: List<String> = emptyList(),
     /** How many times morning/evening adhkar were already mentioned today. */
     val adhkarMorningSaidToday: Int = 0,
-    val adhkarEveningSaidToday: Int = 0
+    val adhkarEveningSaidToday: Int = 0,
+    /** Learned: this weekday usually ends with a weak wird. */
+    val predictedWeakDay: Boolean = false,
+    val suggestedLightWird: Int = 33,
+    /** Learned hour with the best response rate, -1 while learning. */
+    val bestSpeakHour: Int = -1
 )
 
 data class CompanionDecision(
@@ -146,7 +151,14 @@ object CompanionBrain {
             if (justAfterAdhan) return quiet(ambient, "", "prayer_quiet")
             if (lateNight && !prayerSoon) return quiet(ambient, "", "night_quiet")
             if (inp.speaksToday >= MAX_SPEAKS_PER_DAY) return quiet(ambient, "", "daily_cap")
-            val cooldown = COOLDOWN_MS * if (inp.ignoredStreak >= 3) 2 else 1
+            // Adaptive timing: speak a little sooner at the learned
+            // best-response hour, back off when ignored repeatedly.
+            val cooldown = when {
+                inp.ignoredStreak >= 3 -> COOLDOWN_MS * 2
+                inp.bestSpeakHour >= 0 && inp.hour == inp.bestSpeakHour ->
+                    COOLDOWN_MS * 3 / 5
+                else -> COOLDOWN_MS
+            }
             if (inp.lastSpokeMs > 0 && inp.nowMs - inp.lastSpokeMs < cooldown && !prayerSoon)
                 return quiet(ambient, "", "cooldown")
         }
@@ -205,6 +217,18 @@ object CompanionBrain {
                 "فاضل " + wirdLeft + " عدّة. خلّصهم دلوقتي")
             candidates.add(CompanionDecision(true, CompanionMood.HAPPY, msg,
                 CompanionAction.WIRD, "كمّل الورد", "wird_near", 70))
+        }
+
+        // Predicted weak day (learned from this weekday's wird history):
+        // early, gentle suggestion of a lighter wird so the streak and
+        // the habit survive a hard day instead of breaking.
+        if (inp.predictedWeakDay && !wirdDone && inp.hour >= 9) {
+            val msg = tone(t,
+                "النهارده من أيامك التقيلة عادة، نعمل ورد خفيف " + inp.suggestedLightWird + " عدّة بس؟",
+                "عارف إن النهارده تقيل عليك، ورد خفيف " + inp.suggestedLightWird + " ونحتفل",
+                "النهارده يومك الضعيف عادة، " + inp.suggestedLightWird + " عدّة على الأقل")
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY, msg,
+                CompanionAction.WIRD, "ورد خفيف", "weak_day", 68))
         }
 
         // 4) Adhkar in their time — only while incomplete (read live from
@@ -325,7 +349,27 @@ object CompanionMemory {
     }
 
     fun recordWirdProgress(c: Context, todayCount: Int, min: Int) {
-        if (min <= 0 || todayCount < min) return
+        if (min <= 0) return
+        // Daily snapshot for weak-day prediction: archive yesterday's
+        // final wird fraction under its weekday when the day rolls over.
+        run {
+            val p = CompanionPrefs.of(c)
+            val today = CompanionPrefs.dayKey(System.currentTimeMillis())
+            val snap = p.getString("day_snapshot", "") ?: ""
+            val parts = snap.split(":")
+            if (parts.size == 3 && parts[0] != today) {
+                val hist = (p.getString("dow_history", "") ?: "")
+                    .split(",").filter { it.isNotBlank() }.toMutableList()
+                hist.add(parts[1] + ":" + parts[2])
+                p.edit().putString("dow_history",
+                    hist.takeLast(56).joinToString(",")).apply()
+            }
+            val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+            val frac = (todayCount.toFloat() / min).coerceIn(0f, 1.5f)
+            p.edit().putString("day_snapshot",
+                today + ":" + dow + ":" + frac).apply()
+        }
+        if (todayCount < min) return
         val p = CompanionPrefs.of(c)
         val today = CompanionPrefs.dayKey(System.currentTimeMillis())
         if (p.getString("wird_done_day", "") == today) return
@@ -387,8 +431,14 @@ object CompanionMemory {
     fun recordResponse(c: Context, acted: Boolean) {
         val p = CompanionPrefs.of(c)
         if (acted) {
+            // Learn which hour gets responses (adaptive speak timing).
+            val hours = (p.getString("response_hours", "") ?: "")
+                .split(",").mapNotNull { it.toIntOrNull() }.toMutableList()
+            hours.add(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
             p.edit().putInt("ignored_streak", 0)
-                .putInt("responses", p.getInt("responses", 0) + 1).apply()
+                .putInt("responses", p.getInt("responses", 0) + 1)
+                .putString("response_hours",
+                    hours.takeLast(40).joinToString(",")).apply()
         } else {
             p.edit().putInt("ignored_streak", p.getInt("ignored_streak", 0) + 1).apply()
         }
@@ -411,6 +461,28 @@ object CompanionMemory {
 
     fun lastReplyKey(c: Context): String =
         CompanionPrefs.of(c).getString("last_reply_key", "") ?: ""
+
+    /** True when this weekday historically ends weak (avg wird
+     *  fraction < 0.6 over at least 2 recorded same-weekdays). */
+    fun predictedWeakToday(c: Context): Boolean {
+        val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        val fracs = (CompanionPrefs.of(c).getString("dow_history", "") ?: "")
+            .split(",").mapNotNull {
+                val p = it.split(":")
+                if (p.size == 2 && p[0].toIntOrNull() == dow)
+                    p[1].toFloatOrNull() else null
+            }
+        return fracs.size >= 2 && fracs.average() < 0.6
+    }
+
+    /** Hour with most recorded responses, -1 while still learning. */
+    fun bestSpeakHour(c: Context): Int {
+        val hours = (CompanionPrefs.of(c).getString("response_hours", "") ?: "")
+            .split(",").mapNotNull { it.toIntOrNull() }
+        if (hours.size < 4) return -1
+        return hours.groupingBy { it }.eachCount()
+            .maxByOrNull { it.value }?.key ?: -1
+    }
 
     fun speaksToday(c: Context): Int {
         val p = CompanionPrefs.of(c)
