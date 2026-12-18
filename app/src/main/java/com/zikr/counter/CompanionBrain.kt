@@ -88,7 +88,12 @@ data class CompanionInput(
     val temperament: Int,
     val companionName: String,
     val usualWirdHour: Int,
-    val userTapped: Boolean
+    val userTapped: Boolean,
+    /** Topics spoken most recently (oldest first) — anti-repeat memory. */
+    val recentTopics: List<String> = emptyList(),
+    /** How many times morning/evening adhkar were already mentioned today. */
+    val adhkarMorningSaidToday: Int = 0,
+    val adhkarEveningSaidToday: Int = 0
 )
 
 data class CompanionDecision(
@@ -148,14 +153,21 @@ object CompanionBrain {
 
         val t = inp.temperament
 
-        // 1) Prayer soon — highest priority.
+        // Candidate topics, highest priority first. The old logic returned
+        // the first matching topic every time, so e.g. incomplete morning
+        // adhkar won every single check all morning and the companion
+        // sounded stuck on one subject. Now recent topics are filtered
+        // out (except an imminent prayer) so subjects genuinely rotate.
+        val candidates = ArrayList<CompanionDecision>()
+
+        // 1) Prayer soon — highest priority, never filtered.
         if (prayerSoon) {
             val msg = tone(t,
                 "صلاة " + inp.nextPrayerName + " بعد " + inp.minsToNext + " دقيقة، استعد على مهلك",
                 "يلا بينا، " + inp.nextPrayerName + " بعد " + inp.minsToNext + " دقيقة بس",
                 inp.nextPrayerName + " بعد " + inp.minsToNext + " دقيقة. سيب اللي في إيدك واستعد")
-            return CompanionDecision(true, CompanionMood.WORRIED, msg,
-                CompanionAction.PRAYER, "مواقيت الصلاة", "prayer_soon", 100)
+            candidates.add(CompanionDecision(true, CompanionMood.WORRIED, msg,
+                CompanionAction.PRAYER, "مواقيت الصلاة", "prayer_soon", 100))
         }
 
         // Just prayed window (after the quiet minutes): gentle post-prayer nudge.
@@ -164,8 +176,8 @@ object CompanionBrain {
                 "فات على " + inp.elapsedPrayerName + " " + inp.minsSinceElapsed + " دقيقة، تقبل الله",
                 "فات على " + inp.elapsedPrayerName + " " + inp.minsSinceElapsed + " دقيقة، أذكار بعد الصلاة؟",
                 "فات على " + inp.elapsedPrayerName + " " + inp.minsSinceElapsed + " دقيقة، ما تنساش الأذكار")
-            return CompanionDecision(true, CompanionMood.THINKING, msg,
-                CompanionAction.ADHKAR, "الأذكار", "post_prayer", 80)
+            candidates.add(CompanionDecision(true, CompanionMood.THINKING, msg,
+                CompanionAction.ADHKAR, "الأذكار", "post_prayer", 80))
         }
 
         // 2) Streak at risk: evening, wird not done, streak worth saving.
@@ -174,8 +186,8 @@ object CompanionBrain {
                 "سلسلتك " + inp.streak + " أيام، فاضل " + wirdLeft + " عدّة وتحافظ عليها",
                 "سلسلة " + inp.streak + " أيام على المحك، " + wirdLeft + " عدّة بس ونكمل",
                 "سلسلتك " + inp.streak + " أيام هتتقطع لو ما كملتش " + wirdLeft + " عدّة")
-            return CompanionDecision(true, CompanionMood.WORRIED, msg,
-                CompanionAction.WIRD, "كمّل الورد", "streak_risk", 90)
+            candidates.add(CompanionDecision(true, CompanionMood.WORRIED, msg,
+                CompanionAction.WIRD, "كمّل الورد", "streak_risk", 90))
         }
 
         // 3) Wird nearly done / done.
@@ -184,36 +196,40 @@ object CompanionBrain {
                 "ما شاء الله، كمّلت وردك النهارده",
                 "وردك خلص، أنا فخور بيك",
                 "وردك كمل. ثبّت على كده بكره كمان")
-            return CompanionDecision(true, CompanionMood.CELEBRATE, msg,
-                CompanionAction.GOALS, "أهدافك", "wird_done", 60)
-        }
-        if (wirdFrac >= 0.7f && wirdLeft > 0) {
+            candidates.add(CompanionDecision(true, CompanionMood.CELEBRATE, msg,
+                CompanionAction.GOALS, "أهدافك", "wird_done", 60))
+        } else if (wirdFrac >= 0.7f && wirdLeft > 0) {
             val msg = tone(t,
                 "قربت تخلص، فاضل " + wirdLeft + " عدّة وتكمل وردك",
                 "فاضل " + wirdLeft + " عدّة بس، يلا آخر دفعة",
                 "فاضل " + wirdLeft + " عدّة. خلّصهم دلوقتي")
-            return CompanionDecision(true, CompanionMood.HAPPY, msg,
-                CompanionAction.WIRD, "كمّل الورد", "wird_near", 70)
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY, msg,
+                CompanionAction.WIRD, "كمّل الورد", "wird_near", 70))
         }
 
-        // 4) Adhkar in their time.
+        // 4) Adhkar in their time — only while incomplete (read live from
+        //    AdhkarStore.stat), and at most twice a day: after that, or
+        //    once completed / out of their time, the topic is dropped for
+        //    the rest of the day instead of nagging on every check.
         val morningTime = inp.hour in 4..10
         val eveningTime = inp.hour in 15..21
-        if (morningTime && inp.morningTotal > 0 && inp.morningDone < inp.morningTotal) {
+        if (morningTime && inp.morningTotal > 0 && inp.morningDone < inp.morningTotal &&
+            inp.adhkarMorningSaidToday < 2) {
             val msg = tone(t,
                 "أذكار الصباح في وقتها، " + inp.morningDone + " من " + inp.morningTotal,
                 "صباح الخير، نبدأ بأذكار الصباح؟",
                 "أذكار الصباح لسه ما كملتش، ابدأها دلوقتي")
-            return CompanionDecision(true, CompanionMood.NORMAL, msg,
-                CompanionAction.ADHKAR, "أذكار الصباح", "adhkar_morning", 65)
+            candidates.add(CompanionDecision(true, CompanionMood.NORMAL, msg,
+                CompanionAction.ADHKAR, "أذكار الصباح", "adhkar_morning", 65))
         }
-        if (eveningTime && inp.eveningTotal > 0 && inp.eveningDone < inp.eveningTotal) {
+        if (eveningTime && inp.eveningTotal > 0 && inp.eveningDone < inp.eveningTotal &&
+            inp.adhkarEveningSaidToday < 2) {
             val msg = tone(t,
                 "أذكار المساء في وقتها، " + inp.eveningDone + " من " + inp.eveningTotal,
                 "وقت أذكار المساء، نخلصها سوا؟",
                 "أذكار المساء لسه ما كملتش، خلّصها قبل ما اليوم يعدي")
-            return CompanionDecision(true, CompanionMood.NORMAL, msg,
-                CompanionAction.ADHKAR, "أذكار المساء", "adhkar_evening", 65)
+            candidates.add(CompanionDecision(true, CompanionMood.NORMAL, msg,
+                CompanionAction.ADHKAR, "أذكار المساء", "adhkar_evening", 65))
         }
 
         // 5) Special days.
@@ -222,53 +238,65 @@ object CompanionBrain {
                 "رمضان كريم، يوم " + inp.hijriDay + " من الشهر الفضيل",
                 "رمضان كريم، يوم " + inp.hijriDay + "، الهمة عالية",
                 "يوم " + inp.hijriDay + " من رمضان، ما تضيعش اليوم")
-            return CompanionDecision(true, CompanionMood.HAPPY, msg,
-                CompanionAction.WIRD, "كمّل الورد", "ramadan", 55)
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY, msg,
+                CompanionAction.WIRD, "كمّل الورد", "ramadan", 55))
         }
         if (inp.hijriDay in 13..15) {
             val msg = tone(t,
                 "النهارده من الأيام البيض، فرصة حلوة للذكر",
                 "أيام بيض، القمر منور وإحنا كمان",
                 "النهارده من الأيام البيض، اغتنمها")
-            return CompanionDecision(true, CompanionMood.HAPPY, msg,
-                CompanionAction.WIRD, "كمّل الورد", "white_days", 55)
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY, msg,
+                CompanionAction.WIRD, "كمّل الورد", "white_days", 55))
         }
         if (inp.isFriday) {
             val msg = tone(t,
                 "جمعة مباركة، أكتر من الصلاة على النبي ﷺ",
                 "جمعة مباركة، يوم الصلاة على النبي ﷺ",
                 "الجمعة، ما تنساش الصلاة على النبي ﷺ وسورة الكهف")
-            return CompanionDecision(true, CompanionMood.HAPPY, msg,
-                CompanionAction.ADHKAR, "الأذكار", "friday", 55)
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY, msg,
+                CompanionAction.ADHKAR, "الأذكار", "friday", 55))
         }
 
-        // 6) Habit-aware gentle encouragement: only near the user's usual wird hour,
-        //    or when tapped. Otherwise stay silent instead of nagging.
-        val nearUsual = inp.usualWirdHour >= 0 &&
-            kotlin.math.abs(inp.hour - inp.usualWirdHour) <= 1
-        if (inp.userTapped && inp.wirdToday > 0 && !wirdDone) {
+        // 6) Rotation pool: encouragement, a dialogue question, streak
+        //    pride, playful lines — so there is always a fresh subject.
+        if (inp.streak >= 3) {
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY,
+                "سلسلتك " + inp.streak + " أيام، ثبات جميل",
+                CompanionAction.GOALS, "أهدافك", "streak_good", 42))
+        }
+        if (inp.wirdToday > 0 && !wirdDone) {
             val q = CompanionContent.questions[
                 ((inp.nowMs / 60000) % CompanionContent.questions.size).toInt()
                     .coerceIn(0, CompanionContent.questions.size - 1)]
-            return CompanionDecision(true, CompanionMood.THINKING, q.text,
-                CompanionAction.NONE, "", "question", 45, q)
+            candidates.add(CompanionDecision(true, CompanionMood.THINKING, q.text,
+                CompanionAction.NONE, "", "question", 45, q))
         }
-        // Present and cheerful while browsing: once the (short) cooldown has
-        // passed, encouragement/greeting is welcome instead of long silence.
-        if (true) {
-            val msg = when {
-                inp.wirdToday == 0 -> tone(t,
-                    "أنا " + inp.companionName + "، معاك خطوة بخطوة. نبدأ الورد؟",
-                    "أنا " + inp.companionName + "، يلا نبدأ الورد ونكسر الصفر",
-                    "أنا " + inp.companionName + ". الورد لسه ما بدأش، ابدأ دلوقتي")
-                else -> tone(t,
-                    "وردك " + inp.wirdToday + " من " + inp.wirdMin + "، كمّل على مهلك",
-                    "عملت " + inp.wirdToday + "، فاضل " + wirdLeft + " ونحتفل",
-                    "وردك " + inp.wirdToday + " من " + inp.wirdMin + "، كمّل للآخر")
-            }
-            return CompanionDecision(true, ambient, msg,
-                CompanionAction.WIRD, "كمّل الورد", "encourage", 40)
+        candidates.add(CompanionDecision(true, ambient,
+            if (inp.wirdToday == 0) tone(t,
+                "أنا " + inp.companionName + "، معاك خطوة بخطوة. نبدأ الورد؟",
+                "أنا " + inp.companionName + "، يلا نبدأ الورد ونكسر الصفر",
+                "أنا " + inp.companionName + ". الورد لسه ما بدأش، ابدأ دلوقتي")
+            else tone(t,
+                "وردك " + inp.wirdToday + " من " + inp.wirdMin + "، كمّل على مهلك",
+                "عملت " + inp.wirdToday + "، فاضل " + wirdLeft + " ونحتفل",
+                "وردك " + inp.wirdToday + " من " + inp.wirdMin + "، كمّل للآخر"),
+            CompanionAction.WIRD, "كمّل الورد", "encourage", 40))
+        if (inp.userTapped) {
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY,
+                "أنا هنا، ما تقلقش", CompanionAction.NONE, "", "tap_tease", 38))
+            candidates.add(CompanionDecision(true, CompanionMood.HAPPY,
+                "يومك حلو بوجودك", CompanionAction.NONE, "", "celebrate", 36))
         }
+
+        // Pick the highest-priority candidate whose topic was not spoken
+        // in the last few turns; an imminent prayer always gets through.
+        val recent = inp.recentTopics.takeLast(3)
+        val sorted = candidates.sortedByDescending { it.priority }
+        val chosen = sorted.firstOrNull {
+            it.key == "prayer_soon" || it.key !in recent
+        } ?: sorted.firstOrNull()
+        if (chosen != null) return chosen
 
         return quiet(ambient, "", "idle")
     }
@@ -321,12 +349,34 @@ object CompanionMemory {
         val p = CompanionPrefs.of(c)
         val today = CompanionPrefs.dayKey(System.currentTimeMillis())
         val speaks = if (p.getString("speaks_day", "") == today) p.getInt("speaks_today", 0) else 0
-        p.edit()
+        val topics = (p.getString("recent_topics", "") ?: "")
+            .split(",").filter { it.isNotBlank() }.toMutableList()
+        topics.add(key)
+        val e = p.edit()
             .putLong("last_spoke", System.currentTimeMillis())
             .putString("last_key", key)
+            .putString("recent_topics", topics.takeLast(8).joinToString(","))
             .putString("speaks_day", today)
             .putInt("speaks_today", speaks + 1)
-            .apply()
+        // Adhkar topics are mentioned at most twice a day (see brain).
+        if (key == "adhkar_morning" || key == "adhkar_evening") {
+            val dayKeyName = key + "_day"
+            val countKeyName = key + "_count"
+            val n = if (p.getString(dayKeyName, "") == today) p.getInt(countKeyName, 0) else 0
+            e.putString(dayKeyName, today).putInt(countKeyName, n + 1)
+        }
+        e.apply()
+    }
+
+    fun recentTopics(c: Context): List<String> =
+        (CompanionPrefs.of(c).getString("recent_topics", "") ?: "")
+            .split(",").filter { it.isNotBlank() }
+
+    fun adhkarSaidToday(c: Context, key: String): Int {
+        val p = CompanionPrefs.of(c)
+        return if (p.getString(key + "_day", "") ==
+            CompanionPrefs.dayKey(System.currentTimeMillis())
+        ) p.getInt(key + "_count", 0) else 0
     }
 
     fun recordResponse(c: Context, acted: Boolean) {
@@ -338,6 +388,24 @@ object CompanionMemory {
             p.edit().putInt("ignored_streak", p.getInt("ignored_streak", 0) + 1).apply()
         }
     }
+
+    /** Returns previous last-seen ms and stamps now (absence detection). */
+    fun touchSeen(c: Context): Long {
+        val p = CompanionPrefs.of(c)
+        val prev = p.getLong("last_seen_ms", 0L)
+        p.edit().putLong("last_seen_ms", System.currentTimeMillis()).apply()
+        return prev
+    }
+
+    fun recordReply(c: Context, replyKey: String) {
+        CompanionPrefs.of(c).edit()
+            .putString("last_reply_key", replyKey)
+            .putLong("last_reply_ms", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun lastReplyKey(c: Context): String =
+        CompanionPrefs.of(c).getString("last_reply_key", "") ?: ""
 
     fun speaksToday(c: Context): Int {
         val p = CompanionPrefs.of(c)

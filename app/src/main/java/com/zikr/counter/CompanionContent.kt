@@ -181,6 +181,45 @@ object CompanionContent {
         "بحب أغير مكاني، ما تزعلش",
         "لو زهقت من تجولي ثبتني فوق",
     )
+
+    private val return_long = listOf(
+        "وحشتني! غبت عليّا، عامل إيه؟ أنا {name} وكنت مستنيك",
+        "أهلًا بعودتك، التطبيق كان هادي من غيرك. نكمل من حيث وقفنا؟",
+        "رجعت أخيرًا، فرحان بيك. يومك عامل إيه؟",
+        "غيابك طال، بس مكانك محفوظ. نبدأ على مهلنا؟",
+    )
+    private val followup_tired = listOf(
+        "آخر مرة قولتلي إنك تعبان، عامل إيه دلوقتي؟",
+        "فاكر تعبك آخر مرة، ارتحت شوية؟ أنا معاك على مهلك",
+        "لسه تعبان ولا أحسن؟ قولّي، أنا سامعك",
+    )
+    private val followup_fine = listOf(
+        "آخر مرة كنت تمام الحمد لله، لسه كده؟",
+        "فرحت آخر مرة إنك بخير، يومك مكمل حلو؟",
+        "عامل إيه النهارده؟ آخر كلامنا كنت مبسوط",
+    )
+    private val live_count = listOf(
+        "شايفك بتعدّ، كمّل أنا بعدّ معاك في قلبي",
+        "عدّاتك بتزيد قدامي، ما شاء الله عليك",
+        "أيوه كده، إيدك شغالة وقلبك حاضر",
+        "أنا مركز معاك عدّة عدّة، كمّل",
+        "الصوت ده أحلى صوت، صوت الذكر بيزيد",
+    )
+    private val small_win = listOf(
+        "إنجاز صغير بس يفرح، برافو عليك",
+        "خطوة صغيرة اتعملت، وأنا شفتها واحتفلت",
+        "كل تقدم يستاهل كلمة حلوة، ما شاء الله",
+    )
+    private val farewell_night = listOf(
+        "يومك كان حلو، تصبح على خير وأنا هنا بكره",
+        "نام مرتاح، أنا {name} هستناك الصبح",
+        "ختمنا اليوم بذكر، تصبح على طاعة",
+    )
+    private val mood_check = listOf(
+        "عامل إيه بجد النهارده؟ أنا {name} ومهتم أعرف",
+        "قولّي حالك، فرحان ولا محتاج تشجيع؟",
+        "أنا جنبك، لو تعبان قولّي ونخفف سوا",
+    )
     private val byKey: Map<String, List<String>> = mapOf(
         "greet_morning" to greet_morning,
         "greet_afternoon" to greet_afternoon,
@@ -210,8 +249,15 @@ object CompanionContent {
         "tab_dhikr" to tab_dhikr,
         "tab_settings" to tab_settings,
         "wander" to wander,
+        "return_long" to return_long,
+        "followup_tired" to followup_tired,
+        "followup_fine" to followup_fine,
+        "live_count" to live_count,
+        "small_win" to small_win,
+        "farewell_night" to farewell_night,
+        "mood_check" to mood_check,
     )
-    val totalLines: Int = 121
+    val totalLines: Int = 147
 
     /** Pick a line for a situation, avoiding the last few used (anti-repeat
      *  memory lives in companion prefs), and flavour it by temperament. */

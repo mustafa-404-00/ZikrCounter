@@ -53,59 +53,77 @@ import kotlin.random.Random
  */
 
 /**
- * Cartoon cloud speech bubble: puffy scalloped silhouette drawn as a
- * custom path (overlapping lobes around a soft body), never a rounded
- * rectangle. White fill, gentle outline shadow via elevation.
+ * Cartoon thought-cloud speech bubble: big round puffs all the way
+ * around the perimeter (classic cartoon cloud silhouette, unmistakable
+ * even at small size), soft outline and shadow. Drawn as a union of
+ * large circles over a core: an outline-colour pass grown by a few px,
+ * then the fill pass on top, so the outline is clean with no internal
+ * arcs. Square bounds (the thought dots) draw as plain circles.
  */
 class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
-    private val path = Path()
-
-    override fun onBoundsChange(bounds: Rect) {
-        super.onBoundsChange(bounds)
-        rebuild(bounds)
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#C7D3E8")
     }
 
-    private fun rebuild(b: Rect) {
-        path.reset()
+    /** Puff centres + radii for bounds [b]: rows along the top/bottom,
+     *  lobes down both sides, radii ~a quarter of the height. */
+    private fun puffs(b: Rect): List<Triple<Float, Float, Float>> {
         val w = b.width().toFloat(); val h = b.height().toFloat()
-        if (w <= 0 || h <= 0) return
-        val inset = minOf(w, h) * 0.16f
-        val left = b.left + inset; val right = b.right - inset
-        val top = b.top + inset; val bottom = b.bottom - inset
-        // body
-        path.addRoundRect(RectF(left, top, right, bottom),
-            h * 0.42f, h * 0.42f, Path.Direction.CW)
-        // puffy lobes all around the perimeter, varying sizes like a cloud
-        val lobes = 14
-        for (i in 0 until lobes) {
-            val t = i.toFloat() / lobes
-            val ang = t * 2 * Math.PI
-            val cx = (left + right) / 2f + kotlin.math.cos(ang).toFloat() * (right - left) / 2f * 0.96f
-            val cy = (top + bottom) / 2f + kotlin.math.sin(ang).toFloat() * (bottom - top) / 2f * 0.92f
-            val r = minOf(w, h) * (0.13f + 0.05f * kotlin.math.sin(i * 2.7f).toFloat().let { kotlin.math.abs(it) })
-            path.addCircle(cx, cy, r, Path.Direction.CW)
+        val cx = b.exactCenterX(); val cy = b.exactCenterY()
+        val ix = w * 0.34f; val iy = h * 0.26f
+        val out = ArrayList<Triple<Float, Float, Float>>()
+        val n = maxOf(3, (w / (h * 0.42f)).toInt())
+        for (i in 0..n) {
+            val x = cx - ix + 2f * ix * i / n
+            val r = h * (0.24f + 0.05f * kotlin.math.sin(i * 2.1f))
+            out.add(Triple(x, cy - iy, r))
+            out.add(Triple(x, cy + iy, r * 0.92f))
         }
-        // a couple of big crown puffs on top, classic cartoon cloud
-        path.addCircle(left + (right - left) * 0.30f, top + h * 0.02f, h * 0.20f, Path.Direction.CW)
-        path.addCircle(left + (right - left) * 0.58f, top - h * 0.02f, h * 0.24f, Path.Direction.CW)
-        path.addCircle(left + (right - left) * 0.80f, top + h * 0.04f, h * 0.17f, Path.Direction.CW)
+        for (s in intArrayOf(-1, 1)) {
+            out.add(Triple(cx + s * ix, cy, h * 0.23f))
+            out.add(Triple(cx + s * ix * 0.98f, cy - iy * 0.55f, h * 0.20f))
+            out.add(Triple(cx + s * ix * 0.98f, cy + iy * 0.55f, h * 0.20f))
+        }
+        return out
+    }
+
+    private fun drawUnion(canvas: Canvas, b: Rect, grow: Float, p: Paint) {
+        val w = b.width().toFloat(); val h = b.height().toFloat()
+        val cx = b.exactCenterX(); val cy = b.exactCenterY()
+        if (w < h * 1.4f) { // thought dot: plain round circle
+            canvas.drawCircle(cx, cy, minOf(w, h) / 2f - 2f + grow, p)
+            return
+        }
+        canvas.drawRoundRect(
+            RectF(cx - w * 0.36f - grow, cy - h * 0.30f - grow,
+                cx + w * 0.36f + grow, cy + h * 0.30f + grow),
+            h * 0.30f, h * 0.30f, p
+        )
+        for ((x, y, r) in puffs(b)) canvas.drawCircle(x, y, r + grow, p)
     }
 
     override fun draw(canvas: Canvas) {
-        if (path.isEmpty) rebuild(bounds)
-        canvas.drawPath(path, paint)
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) return
+        drawUnion(canvas, b, 3f, outlinePaint)
+        drawUnion(canvas, b, 0f, paint)
     }
 
     override fun getOutline(outline: Outline) {
         val b = bounds
-        val inset = (minOf(b.width(), b.height()) * 0.10f).toInt()
-        outline.setRoundRect(b.left + inset, b.top + inset,
-            b.right - inset, b.bottom - inset, b.height() * 0.4f)
+        val insetX = (b.width() * 0.10f).toInt()
+        val insetY = (b.height() * 0.14f).toInt()
+        outline.setRoundRect(b.left + insetX, b.top + insetY,
+            b.right - insetX, b.bottom - insetY, b.height() * 0.4f)
     }
 
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-    override fun setColorFilter(cf: ColorFilter?) { paint.colorFilter = cf }
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha; outlinePaint.alpha = alpha
+    }
+    override fun setColorFilter(cf: ColorFilter?) {
+        paint.colorFilter = cf; outlinePaint.colorFilter = cf
+    }
     @Deprecated("deprecated") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
@@ -155,6 +173,50 @@ class CompanionOverlay(private val a: MainActivity) {
         }
     }
 
+    private var lastSeenCount = -1
+    private var countAtLastCheer = -1
+    private var lastLiveCheerMs = 0L
+
+    /** Watches the wird count live while browsing and cheers during the
+     *  counting itself (not only after), throttled so it never nags. */
+    private val countTick = object : Runnable {
+        override fun run() {
+            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow) {
+                val today = Stats.today(a)
+                if (lastSeenCount < 0) {
+                    lastSeenCount = today; countAtLastCheer = today
+                } else if (today > lastSeenCount) {
+                    val gained = today - countAtLastCheer
+                    val now = System.currentTimeMillis()
+                    val crossed33 = today / 33 > countAtLastCheer / 33
+                    if ((gained >= 10 || crossed33) &&
+                        bubbleWrap?.visibility != View.VISIBLE &&
+                        !CompanionPrefs.mutedToday(a) && !quietHours() &&
+                        now - lastLiveCheerMs > 100_000L &&
+                        CompanionMemory.speaksToday(a) < CompanionBrain.MAX_SPEAKS_PER_DAY
+                    ) {
+                        lastLiveCheerMs = now; countAtLastCheer = today
+                        lastInput = gatherInput(false)
+                        val key = if (crossed33) "small_win" else "live_count"
+                        showThought(
+                            CompanionContent.pick(a, key,
+                                CompanionPrefs.temperament(a), vars()),
+                            CompanionMood.HAPPY, null
+                        )
+                        CompanionMemory.recordSpoke(a, key)
+                        hop(spin = crossed33)
+                        if (!quietHours()) Sfx.companionHappy(a)
+                    }
+                    lastSeenCount = today
+                } else {
+                    lastSeenCount = today
+                    if (today < countAtLastCheer) countAtLastCheer = today
+                }
+            }
+            handler.postDelayed(this, 6_000)
+        }
+    }
+
     private val wanderTick = object : Runnable {
         override fun run() {
             maybeWander()
@@ -170,6 +232,7 @@ class CompanionOverlay(private val a: MainActivity) {
         root.isFocusable = false
         build()
         handler.postDelayed(wanderTick, 12_000)
+        handler.postDelayed(countTick, 6_000)
         handler.postDelayed(speakTick, 20_000)
         handler.postDelayed({ welcomeIfNeeded() }, 900)
     }
@@ -198,7 +261,7 @@ class CompanionOverlay(private val a: MainActivity) {
         bb.gravity = Gravity.CENTER_HORIZONTAL
         bb.background = CloudDrawable(Color.WHITE)
         bb.elevation = ui.dp(7).toFloat()
-        bb.setPadding(ui.dp(26), ui.dp(20), ui.dp(26), ui.dp(20))
+        bb.setPadding(ui.dp(34), ui.dp(26), ui.dp(34), ui.dp(26))
         val bt = TextView(a)
         bt.textSize = if (elderly) 16f else 13.5f
         bt.typeface = ui.bodyFace
@@ -549,7 +612,10 @@ class CompanionOverlay(private val a: MainActivity) {
             temperament = CompanionPrefs.temperament(a),
             companionName = CompanionPrefs.name(a),
             usualWirdHour = CompanionMemory.usualWirdHour(a),
-            userTapped = userTapped
+            userTapped = userTapped,
+            recentTopics = CompanionMemory.recentTopics(a),
+            adhkarMorningSaidToday = CompanionMemory.adhkarSaidToday(a, "adhkar_morning"),
+            adhkarEveningSaidToday = CompanionMemory.adhkarSaidToday(a, "adhkar_evening")
         )
     }
 
@@ -594,9 +660,42 @@ class CompanionOverlay(private val a: MainActivity) {
             if (!quietHours()) Sfx.companionGreet(a)
             return
         }
+        val prevSeen = CompanionMemory.touchSeen(a)
         if (quietHours()) return
+        // Long absence: he notices, and says so warmly.
+        if (prevSeen > 0 && now - prevSeen > 48 * 3600_000L) {
+            p.edit().putLong("last_greet", now).apply()
+            lastInput = gatherInput(false)
+            hop(spin = true)
+            showThought(
+                CompanionContent.pick(a, "return_long",
+                    CompanionPrefs.temperament(a), vars()),
+                CompanionMood.CELEBRATE, null
+            )
+            CompanionMemory.recordSpoke(a, "return_long")
+            Sfx.companionGreet(a)
+            return
+        }
         if (now - p.getLong("last_greet", 0L) < 3 * 3600_000L) return
         p.edit().putLong("last_greet", now).apply()
+        // Continue the last conversation instead of starting cold.
+        val lastReply = CompanionMemory.lastReplyKey(a)
+        val followKey = when (lastReply) {
+            "reply_tired" -> "followup_tired"
+            "reply_fine", "reply_prayed", "reply_wird_done" -> "followup_fine"
+            else -> null
+        }
+        if (followKey != null) {
+            lastInput = gatherInput(false)
+            showThought(
+                CompanionContent.pick(a, followKey,
+                    CompanionPrefs.temperament(a), vars()),
+                CompanionMood.THINKING, null
+            )
+            CompanionMemory.recordSpoke(a, followKey)
+            Sfx.companionGreet(a)
+            return
+        }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val key = when (hour) {
             in 4..10 -> "greet_morning"
@@ -660,7 +759,7 @@ class CompanionOverlay(private val a: MainActivity) {
             else CompanionContent.pick(a, contentKey(decision),
                 CompanionPrefs.temperament(a), vars())
             showThought(msg, decision.mood, decision.question)
-            if (!userTapped) CompanionMemory.recordSpoke(a, decision.key)
+            CompanionMemory.recordSpoke(a, decision.key)
         }
     }
 
@@ -690,6 +789,7 @@ class CompanionOverlay(private val a: MainActivity) {
                 chip.setOnClickListener {
                     if (!quietHours()) Sfx.companionReply(a)
                     CompanionMemory.recordResponse(a, true)
+                    CompanionMemory.recordReply(a, replyKey)
                     bubbleShownAt = 0L
                     showThought(CompanionContent.reply(replyKey),
                         CompanionMood.HAPPY, null)
