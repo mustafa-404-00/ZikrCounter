@@ -87,10 +87,13 @@ class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
     private fun drawUnion(canvas: Canvas, b: Rect, grow: Float, p: Paint) {
         val w = b.width().toFloat(); val h = b.height().toFloat()
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
-        if (w < h * 1.25f) { // thought dot: plain round circle
+        if (w < 72f && h < 72f) { // thought dot only: plain round circle
             canvas.drawCircle(cx, cy, minOf(w, h) / 2f - 2f + grow, p)
             return
         }
+        // puff scale follows the width so a taller question bubble
+        // keeps the same cloud silhouette instead of ballooning
+        val puffScale = minOf(h, w / 1.45f)
         // core ellipse so no gap can open between lobes
         canvas.drawOval(
             RectF(b.left + w * 0.16f - grow, b.top + h * 0.20f - grow,
@@ -99,7 +102,7 @@ class CloudDrawable(private val fill: Int = Color.WHITE) : Drawable() {
         for ((fx, fy, fr) in puffs) {
             canvas.drawCircle(
                 b.left + fx * w, b.top + fy * h,
-                fr * h + grow, p
+                fr * puffScale + grow, p
             )
         }
     }
@@ -309,7 +312,7 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
-    private fun bubbleWidth() = ui.dp(if (ui.elderly) 252 else 218)
+    private fun bubbleWidth() = ui.dp(if (ui.elderly) 178 else 162)
 
     private fun build() {
         root.removeAllViews()
@@ -329,20 +332,23 @@ class CompanionOverlay(private val a: MainActivity) {
 
         val bb = LinearLayout(a)
         bb.orientation = LinearLayout.VERTICAL
-        bb.gravity = Gravity.CENTER_HORIZONTAL
+        bb.gravity = Gravity.CENTER
         bb.background = CloudDrawable(Color.WHITE)
         bb.elevation = ui.dp(7).toFloat()
-        bb.setPadding(ui.dp(30), ui.dp(30), ui.dp(30), ui.dp(30))
-        bb.minimumHeight = ui.dp(if (elderly) 158 else 140)
+        bb.setPadding(
+            ui.dp(if (elderly) 28 else 24), ui.dp(if (elderly) 24 else 20),
+            ui.dp(if (elderly) 28 else 24), ui.dp(if (elderly) 22 else 18)
+        )
+        bb.minimumHeight = ui.dp(if (elderly) 124 else 104)
         val msgRow = LinearLayout(a)
         msgRow.orientation = LinearLayout.HORIZONTAL
         msgRow.gravity = Gravity.CENTER
         val hearts = TextView(a)
-        hearts.textSize = if (elderly) 15f else 13f
+        hearts.textSize = if (elderly) 13f else 11.5f
         hearts.gravity = Gravity.CENTER
         msgRow.addView(hearts)
         val bt = TextView(a)
-        bt.textSize = if (elderly) 16f else 13.5f
+        bt.textSize = if (elderly) 15f else 12.5f
         bt.typeface = ui.bodyFace
         bt.setTextColor(Color.parseColor("#16213A"))
         bt.gravity = Gravity.CENTER
@@ -351,12 +357,18 @@ class CompanionOverlay(private val a: MainActivity) {
         )
         btLp.marginStart = ui.dp(5)
         msgRow.addView(bt, btLp)
-        bb.addView(msgRow)
+        bb.addView(
+            msgRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
         val rr = LinearLayout(a)
         rr.orientation = LinearLayout.HORIZONTAL
         rr.gravity = Gravity.CENTER
         rr.visibility = View.GONE
-        bb.addView(rr, ui.lp(8))
+        bb.addView(rr, ui.lp(6))
         wrap.addView(
             bb,
             FrameLayout.LayoutParams(bubbleWidth(), FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -496,7 +508,7 @@ class CompanionOverlay(private val a: MainActivity) {
         val size = avatarSize().toFloat()
         val bw = bubbleWidth().toFloat()
         val bh = if (bb.height > 0) bb.height.toFloat()
-            else ui.dp(if (ui.elderly) 158 else 140).toFloat()
+            else ui.dp(if (ui.elderly) 124 else 104).toFloat()
         val avCx = av.translationX + size / 2f
         val avCy = av.translationY + size / 2f
         val headX = avCx
@@ -1028,6 +1040,7 @@ class CompanionOverlay(private val a: MainActivity) {
             }
         }
         val wrap = bubbleWrap ?: return
+        bubbleText?.typeface = ui.bodyFace // the app's chosen font
         bubbleText?.text = msg
         bubbleHearts?.text = when (mood) {
             CompanionMood.CELEBRATE -> "💜💙💛"
@@ -1045,12 +1058,12 @@ class CompanionOverlay(private val a: MainActivity) {
             for ((label, replyKey, action) in question.options) {
                 val chip = TextView(a)
                 chip.text = label
-                chip.textSize = if (ui.elderly) 14.5f else 12.5f
-                chip.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                chip.textSize = if (ui.elderly) 13f else 11.5f
+                chip.typeface = android.graphics.Typeface.create(ui.bodyFace, android.graphics.Typeface.BOLD)
                 chip.setTextColor(ui.pal.accent)
                 chip.background = ui.round(ui.withAlpha(ui.pal.accent, 34), 999)
                 chip.gravity = Gravity.CENTER
-                chip.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7))
+                chip.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5))
                 chip.isClickable = true
                 ui.ripple(chip)
                 chip.setOnClickListener {
@@ -1069,13 +1082,14 @@ class CompanionOverlay(private val a: MainActivity) {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 )
-                lp.marginStart = ui.dp(4); lp.marginEnd = ui.dp(4)
+                lp.marginStart = ui.dp(3); lp.marginEnd = ui.dp(3)
                 rr.addView(chip, lp)
             }
         } else {
             rr?.visibility = View.GONE
         }
 
+        bubbleBox?.requestLayout()
         wrap.visibility = View.VISIBLE
         if (!CompanionPrefs.mutedToday(a) && !quietHours()) {
             when {
