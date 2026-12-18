@@ -68,6 +68,14 @@ object SettingsPage {
                     "صوت خفيف جدًا لدوسات الأيقونات والأزرار والتنقل والشرائح والسويتشات",
                     Sfx.uiEnabled(a)
                 ) { v -> Sfx.setUiEnabled(a, v) }
+                ui.addSwitch(
+                    b, "تجول الرفيق",
+                    "يتحرك حواليك أثناء تصفح التطبيق ويطلع من الجوانب، أو اقفله عشان يثبت فوق في النص",
+                    CompanionPrefs.roamEnabled(a)
+                ) { v ->
+                    CompanionPrefs.setRoamEnabled(a, v)
+                    a.companionRebuild()
+                }
                 val pick = ui.btn("اختار رفيقك واسمه وطبعه", 1)
                 pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
                 b.addView(pick, ui.lp(10))

@@ -290,6 +290,7 @@ class MainActivity : Activity() {
             navLabels[k].setTextColor(if (sel) ui.pal.accent else ui.pal.sub)
         }
         showPage(i)
+        companion?.onTab(i)
     }
 
     private fun pageView(i: Int): View {

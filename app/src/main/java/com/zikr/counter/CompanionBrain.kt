@@ -29,6 +29,9 @@ object CompanionPrefs {
     /** companion sound effects, on by default at low volume */
     fun soundEnabled(c: Context): Boolean = of(c).getBoolean("snd_on", true)
     fun setSoundEnabled(c: Context, v: Boolean) = of(c).edit().putBoolean("snd_on", v).apply()
+    /** roaming around the screen (genie-style), on by default */
+    fun roamEnabled(c: Context): Boolean = of(c).getBoolean("roam_on", true)
+    fun setRoamEnabled(c: Context, v: Boolean) = of(c).edit().putBoolean("roam_on", v).apply()
 
     fun mutedToday(c: Context): Boolean =
         of(c).getString("mute_day", "") == dayKey(System.currentTimeMillis())
@@ -42,9 +45,10 @@ object CompanionPrefs {
         val keepTemp = p.getInt("temp", 0)
         val keepOn = p.getBoolean("on", true)
         val keepSnd = p.getBoolean("snd_on", true)
+        val keepRoam = p.getBoolean("roam_on", true)
         val e = p.edit().clear()
         e.putInt("char", keepChar).putInt("temp", keepTemp).putBoolean("on", keepOn)
-            .putBoolean("snd_on", keepSnd)
+            .putBoolean("snd_on", keepSnd).putBoolean("roam_on", keepRoam)
         if (keepName != null) e.putString("name", keepName)
         e.apply()
     }
@@ -94,7 +98,8 @@ data class CompanionDecision(
     val action: CompanionAction,
     val actionLabel: String,
     val key: String,
-    val priority: Int
+    val priority: Int,
+    val question: CompanionContent.Question? = null
 )
 
 object CompanionBrain {
@@ -241,6 +246,13 @@ object CompanionBrain {
         //    or when tapped. Otherwise stay silent instead of nagging.
         val nearUsual = inp.usualWirdHour >= 0 &&
             kotlin.math.abs(inp.hour - inp.usualWirdHour) <= 1
+        if (inp.userTapped && inp.wirdToday > 0 && !wirdDone) {
+            val q = CompanionContent.questions[
+                ((inp.nowMs / 60000) % CompanionContent.questions.size).toInt()
+                    .coerceIn(0, CompanionContent.questions.size - 1)]
+            return CompanionDecision(true, CompanionMood.THINKING, q.text,
+                CompanionAction.NONE, "", "question", 45, q)
+        }
         if (inp.userTapped || nearUsual) {
             val msg = when {
                 inp.wirdToday == 0 -> tone(t,

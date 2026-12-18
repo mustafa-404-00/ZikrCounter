@@ -41,6 +41,14 @@ object CompanionPage {
                     "مؤثرات خفيفة لكلامه واحتفاله، وبتسكت مع الصامت ووقت الصلاة",
                     CompanionPrefs.soundEnabled(a)
                 ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
+                ui.addSwitch(
+                    b, "تجول الرفيق",
+                    "يتحرك حواليك ويحاورك أثناء التصفح، واسحبه لأي مكان عشان تثبته",
+                    CompanionPrefs.roamEnabled(a)
+                ) { v ->
+                    CompanionPrefs.setRoamEnabled(a, v)
+                    a.companionRebuild()
+                }
             }, ui.lp(14)
         )
 
@@ -171,6 +179,13 @@ object CompanionPage {
         state.gravity = Gravity.CENTER
         card.addView(state, ui.lp(2))
 
+        card.alpha = 0f
+        card.scaleX = 0.8f; card.scaleY = 0.8f
+        card.post {
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(320)
+                .setStartDelay((index % 6) * 45L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start()
+        }
         card.setOnClickListener {
             CompanionPrefs.setCharacter(a, index)
             if (!CompanionPrefs.enabled(a)) CompanionPrefs.setEnabled(a, true)
