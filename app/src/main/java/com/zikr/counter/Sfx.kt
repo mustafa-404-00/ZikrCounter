@@ -278,10 +278,10 @@ object Sfx {
 
     // ---------- engine ----------
 
-    /** Master level for every companion sound: half the previous
-     *  amplitude (about -6 dB), clearly quieter at the user's request,
-     *  with all variety and animation sync unchanged. */
-    private const val MASTER_GAIN = 0.5f
+    /** Master level for every companion sound: a quarter of the
+     *  previous level (about -12 dB from it) — a cartoon whisper that
+     *  never distracts inside the app, variety/sync unchanged. */
+    private const val MASTER_GAIN = 0.125f
 
     private fun play(c: Context, chirps: List<Chirp>, amp: Float) {
         if (!foreground) return // companion is silent outside the app

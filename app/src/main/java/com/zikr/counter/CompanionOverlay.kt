@@ -290,22 +290,27 @@ class CompanionOverlay(private val a: MainActivity) {
                 moveAnim?.isRunning != true
             ) {
                 if (ambientQueue.isEmpty()) {
-                    ambientQueue.addAll(
-                        CompanionAnim.values().toList().shuffled(rnd)
-                    )
-                    // extra dance/somersault/dive/rise so the lively
-                    // moves the user asked for are actually seen often
+                    // Lively moves FIRST so dance/somersault/dive/rise
+                    // are seen in the first minute, not buried in a
+                    // shuffled queue of 42 mostly-subtle animations.
                     ambientQueue.addAll(listOf(
                         CompanionAnim.DANCE, CompanionAnim.SOMERSAULT,
                         CompanionAnim.DIVE_DOWN, CompanionAnim.RISE_UP,
-                        CompanionAnim.DANCE_TWIST, CompanionAnim.BOUNCE_DANCE
+                        CompanionAnim.DANCE_TWIST, CompanionAnim.BOUNCE_DANCE,
+                        CompanionAnim.SOMERSAULT_REVERSE,
+                        CompanionAnim.SIDE_SHUFFLE, CompanionAnim.HOP_CELEBRATE,
+                        CompanionAnim.HEARTS_JOY
                     ).shuffled(rnd))
+                    ambientQueue.addAll(
+                        CompanionAnim.values().filter { it !in LIVELY_ANIMS }
+                            .shuffled(rnd))
+                    ambientQueue.addAll(LIVELY_ANIMS.shuffled(rnd))
                 }
                 val next = ambientQueue.removeAt(0)
                 playAnim(next)
                 if (next in LIVELY_ANIMS) showCheerWord()
             }
-            handler.postDelayed(this, 3_400 + rnd.nextLong(2_200))
+            handler.postDelayed(this, 2_800 + rnd.nextLong(1_400))
         }
     }
 
@@ -334,12 +339,61 @@ class CompanionOverlay(private val a: MainActivity) {
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed(wanderTick, 12_000)
         handler.postDelayed(countTick, 6_000)
-        handler.postDelayed(ambientTick, 2_500)
-        handler.postDelayed(speakTick, 20_000)
+        handler.postDelayed(ambientTick, 1_200)
+        scheduleShowcase()
+        handler.postDelayed(speakTick, 45_000)
         if (!welcomedOnce) {
             welcomedOnce = true
             handler.postDelayed({ if (foreground) welcomeIfNeeded() }, 900)
         }
+    }
+
+
+    private var lastShowcaseMs = 0L
+
+    /** First-minute presence: within ~55s of opening the app the user
+     *  actually SEES dance, somersault, dive, rise, two-word cheers and
+     *  a varied library message — not buried behind the 12-minute
+     *  cooldown / daily cap that made the content invisible. Respects
+     *  mute and quiet hours; at most once per 25 minutes. */
+    private fun scheduleShowcase() {
+        val now = System.currentTimeMillis()
+        if (now - lastShowcaseMs < 25 * 60_000L) return
+        if (CompanionPrefs.mutedToday(a) || quietHours()) return
+        lastShowcaseMs = now
+        val steps = listOf(
+            1_500L to CompanionAnim.DANCE,
+            7_000L to CompanionAnim.SOMERSAULT,
+            14_000L to CompanionAnim.DIVE_DOWN,
+            20_000L to CompanionAnim.RISE_UP,
+            38_000L to CompanionAnim.BOUNCE_DANCE,
+            50_000L to CompanionAnim.SOMERSAULT_REVERSE
+        )
+        for ((delay, anim) in steps) {
+            handler.postDelayed({
+                if (foreground && CompanionPrefs.enabled(a) &&
+                    !quietHours() && !CompanionPrefs.mutedToday(a) &&
+                    bubbleWrap?.visibility != View.VISIBLE &&
+                    moveAnim?.isRunning != true
+                ) { playAnim(anim); showCheerWord() }
+            }, delay)
+        }
+        handler.postDelayed({
+            if (foreground && CompanionPrefs.enabled(a) &&
+                !quietHours() && !CompanionPrefs.mutedToday(a) &&
+                bubbleWrap?.visibility != View.VISIBLE
+            ) {
+                lastInput = gatherInput(false)
+                val keys = listOf("encourage", "joy_general", "dua_user",
+                    "wird_progress", "celebrate")
+                val key = keys[rnd.nextInt(keys.size)]
+                showThought(
+                    CompanionContent.pick(a, key,
+                        CompanionPrefs.temperament(a), vars()),
+                    CompanionMood.HAPPY, null)
+                CompanionMemory.recordSpoke(a, key)
+            }
+        }, 27_000)
     }
 
     /** App left the foreground: stop ALL companion sound, animation,
@@ -360,7 +414,10 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
-    private fun bubbleWidth() = ui.dp(if (ui.elderly) 178 else 162)
+    // Hard caps: the cloud can NEVER balloon, whatever the content.
+    private fun bubbleWidth() = ui.dp(if (ui.elderly) 164 else 148)
+    private fun bubbleHeight(question: Boolean) =
+        ui.dp(when { ui.elderly && question -> 142; ui.elderly -> 118; question -> 128; else -> 104 })
 
     private fun build() {
         root.removeAllViews()
@@ -383,23 +440,30 @@ class CompanionOverlay(private val a: MainActivity) {
         bb.gravity = Gravity.CENTER
         bb.background = CloudDrawable(Color.WHITE)
         bb.elevation = ui.dp(7).toFloat()
+        // Safe inner zone: text, hearts and chips live entirely
+        // inside this padding, inside the fixed-size cloud.
         bb.setPadding(
-            ui.dp(if (elderly) 28 else 24), ui.dp(if (elderly) 24 else 20),
-            ui.dp(if (elderly) 28 else 24), ui.dp(if (elderly) 22 else 18)
+            ui.dp(if (elderly) 26 else 22), ui.dp(if (elderly) 20 else 16),
+            ui.dp(if (elderly) 26 else 22), ui.dp(if (elderly) 18 else 14)
         )
-        bb.minimumHeight = ui.dp(if (elderly) 124 else 104)
         val msgRow = LinearLayout(a)
         msgRow.orientation = LinearLayout.HORIZONTAL
         msgRow.gravity = Gravity.CENTER
         val hearts = TextView(a)
         hearts.textSize = if (elderly) 13f else 11.5f
         hearts.gravity = Gravity.CENTER
+        hearts.maxLines = 1
+        hearts.includeFontPadding = false
         msgRow.addView(hearts)
         val bt = TextView(a)
         bt.textSize = if (elderly) 15f else 12.5f
         bt.typeface = ui.bodyFace
         bt.setTextColor(Color.parseColor("#16213A"))
         bt.gravity = Gravity.CENTER
+        bt.maxLines = 3
+        bt.ellipsize = android.text.TextUtils.TruncateAt.END
+        bt.includeFontPadding = false
+        bt.setLineSpacing(0f, 1.05f)
         val btLp = LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         )
@@ -419,7 +483,7 @@ class CompanionOverlay(private val a: MainActivity) {
         bb.addView(rr, ui.lp(6))
         wrap.addView(
             bb,
-            FrameLayout.LayoutParams(bubbleWidth(), FrameLayout.LayoutParams.WRAP_CONTENT)
+            FrameLayout.LayoutParams(bubbleWidth(), bubbleHeight(false))
         )
 
         fun dot(dpSize: Int): View {
@@ -576,39 +640,56 @@ class CompanionOverlay(private val a: MainActivity) {
         val d2 = dot2 ?: return
         val size = avatarSize().toFloat()
         val bw = bubbleWidth().toFloat()
-        val bh = if (bb.height > 0) bb.height.toFloat()
-            else ui.dp(if (ui.elderly) 124 else 104).toFloat()
+        val bh = (bb.layoutParams?.height ?: bubbleHeight(false)).toFloat()
         val avCx = av.translationX + size / 2f
         val avCy = av.translationY + size / 2f
         val headX = avCx
         val headY = av.translationY + size * 0.16f
-        // cloud on the side with room: right of the companion when it
-        // is on the left half, left of it otherwise
-        bubbleOnRight = avCx < root.width / 2f
-        val gap = ui.dp(38).toFloat() // room for the thought dots
-        var bx = if (bubbleOnRight) av.translationX + size + gap
-            else av.translationX - gap - bw
-        bx = bx.coerceIn(ui.dp(6).toFloat(),
-            maxOf(ui.dp(6).toFloat(), root.width - bw - ui.dp(6)))
-        var by = avCy - bh / 2f
-        by = by.coerceIn(ui.dp(6).toFloat(),
-            maxOf(ui.dp(6).toFloat(), root.height - bh - ui.dp(92)))
+        val gap = ui.dp(34).toFloat()
+        val margin = ui.dp(6).toFloat()
+        // Forbidden zone: the prayer card / countdown on the home tab.
+        // The cloud must never sit on it.
+        val fL = root.width * 0.04f; val fR = root.width * 0.96f
+        val fT = 0f; val fB = if (currentTab == 0) root.height * 0.40f else 0f
+        fun overlap(x: Float, y: Float): Float {
+            val ox = maxOf(0f, minOf(x + bw, fR) - maxOf(x, fL))
+            val oy = maxOf(0f, minOf(y + bh, fB) - maxOf(y, fT))
+            return ox * oy
+        }
+        // Candidates beside / below / above the companion, clamped on
+        // screen; pick the one with zero forbidden overlap, nearest head.
+        val raw = listOf(
+            (av.translationX + size + gap) to (avCy - bh / 2f),
+            (av.translationX - gap - bw) to (avCy - bh / 2f),
+            (avCx - bw / 2f) to (av.translationY + size + gap),
+            (avCx - bw / 2f) to (av.translationY - gap - bh),
+            margin to (root.height * 0.44f),
+            (root.width - bw - margin) to (root.height * 0.44f)
+        )
+        var bestX = margin; var bestY = root.height * 0.44f
+        var bestScore = Float.MAX_VALUE
+        for ((cx, cy) in raw) {
+            val x = cx.coerceIn(margin, maxOf(margin, root.width - bw - margin))
+            val y = cy.coerceIn(margin, maxOf(margin, root.height - bh - ui.dp(92)))
+            val dist = kotlin.math.hypot(x + bw / 2f - headX, y + bh / 2f - headY)
+            val score = overlap(x, y) * 1000f + dist
+            if (score < bestScore) { bestScore = score; bestX = x; bestY = y }
+        }
+        bubbleOnRight = bestX + bw / 2f >= avCx
         wrap.translationX = 0f; wrap.translationY = 0f
-        bb.translationX = bx; bb.translationY = by
-        bubbleAbove = by + bh / 2f < avCy
-        // dots along the line from the companion's head to the cloud's
-        // nearest edge, growing as the thought forms
-        val edgeX = if (bubbleOnRight) bx else bx + bw
-        val edgeY = by + bh * 0.62f
+        bb.translationX = bestX; bb.translationY = bestY
+        bubbleAbove = bestY + bh / 2f < avCy
+        val edgeX = if (bubbleOnRight) bestX else bestX + bw
+        val edgeY = bestY + bh * 0.55f
         fun placeDot(d: View, dpSize: Int, f: Float) {
             val px = headX + (edgeX - headX) * f
             val py = headY + (edgeY - headY) * f
             d.translationX = px - ui.dp(dpSize) / 2f
             d.translationY = py - ui.dp(dpSize) / 2f
         }
-        placeDot(d0, 6, 0.22f)   // smallest, at the head
-        placeDot(d1, 11, 0.52f)  // growing
-        placeDot(d2, 17, 0.82f)  // biggest, touching the cloud
+        placeDot(d0, 6, 0.22f)
+        placeDot(d1, 11, 0.52f)
+        placeDot(d2, 17, 0.82f)
     }
 
     private fun quietHours(): Boolean {
@@ -1104,15 +1185,14 @@ class CompanionOverlay(private val a: MainActivity) {
             !reduceMotion && bubbleWrap?.visibility != View.VISIBLE
         ) {
             val cx = av0.translationX + avatarSize() / 2f
-            val centralTop = cx > root.width * 0.30f &&
-                cx < root.width * 0.70f &&
-                av0.translationY < root.height * 0.24f
+            val centralTop = currentTab == 0 &&
+                av0.translationY < root.height * 0.36f
             if (centralTop) {
                 speechRelocating = true
                 val toLeft = cx <= root.width / 2f
                 moveTo(
                     if (toLeft) ui.dp(4).toFloat() else maxX() - ui.dp(4),
-                    maxY() * 0.30f, instant = false, spin = false
+                    maxY() * 0.46f, instant = false, spin = false
                 )
                 handler.postDelayed({
                     speechRelocating = false
@@ -1151,7 +1231,9 @@ class CompanionOverlay(private val a: MainActivity) {
                 chip.setTextColor(ui.pal.accent)
                 chip.background = ui.round(ui.withAlpha(ui.pal.accent, 34), 999)
                 chip.gravity = Gravity.CENTER
-                chip.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5))
+                chip.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
+                chip.maxLines = 1
+                chip.includeFontPadding = false
                 chip.isClickable = true
                 ui.ripple(chip)
                 chip.setOnClickListener {
@@ -1177,6 +1259,8 @@ class CompanionOverlay(private val a: MainActivity) {
             rr?.visibility = View.GONE
         }
 
+        bubbleBox?.layoutParams = FrameLayout.LayoutParams(
+            bubbleWidth(), bubbleHeight(question != null))
         bubbleBox?.requestLayout()
         wrap.visibility = View.VISIBLE
         if (!CompanionPrefs.mutedToday(a) && !quietHours()) {
@@ -1295,7 +1379,7 @@ class CompanionOverlay(private val a: MainActivity) {
         if (!foreground || quietHours() || CompanionPrefs.mutedToday(a)) return
         if (bubbleWrap?.visibility == View.VISIBLE) return
         val now = System.currentTimeMillis()
-        if (now - lastCheerMs < 14_000L) return
+        if (now - lastCheerMs < 7_000L) return
         val av = avatar ?: return
         val cheer = cheerView ?: return
         if (root.width == 0) return
