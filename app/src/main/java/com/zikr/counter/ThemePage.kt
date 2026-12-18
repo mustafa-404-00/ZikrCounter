@@ -64,11 +64,6 @@ object SettingsPage {
                     CompanionPrefs.soundEnabled(a)
                 ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
                 ui.addSwitch(
-                    b, "أصوات الواجهة",
-                    "صوت خفيف جدًا لدوسات الأيقونات والأزرار والتنقل والشرائح والسويتشات",
-                    Sfx.uiEnabled(a)
-                ) { v -> Sfx.setUiEnabled(a, v) }
-                ui.addSwitch(
                     b, "تجول الرفيق",
                     "يتحرك حواليك أثناء تصفح التطبيق ويطلع من الجوانب، أو اقفله عشان يثبت فوق في النص",
                     CompanionPrefs.roamEnabled(a)
@@ -79,6 +74,22 @@ object SettingsPage {
                 val pick = ui.btn("اختار رفيقك واسمه وطبعه", 1)
                 pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
                 b.addView(pick, ui.lp(10))
+                val mute = ui.btn("اسكت الرفيق النهارده", 1)
+                mute.setOnClickListener {
+                    CompanionPrefs.muteToday(a)
+                    android.widget.Toast.makeText(a, "الرفيق هيسكت لآخر النهارده",
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+                b.addView(mute, ui.lp(8))
+                val clear = ui.btn("امسح ذاكرة الرفيق المتعلمة", 2)
+                clear.setOnClickListener {
+                    CompanionPrefs.clearMemory(a)
+                    a.companionRefresh()
+                    android.widget.Toast.makeText(a,
+                        "ذاكرة الرفيق اتمسحت، وبيانات التطبيق زي ما هي",
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+                b.addView(clear, ui.lp(8))
             }, ui.lp(14)
         )
 

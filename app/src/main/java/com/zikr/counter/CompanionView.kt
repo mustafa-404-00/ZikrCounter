@@ -144,7 +144,7 @@ class CompanionView(c: Context) : View(c) {
 
     private data class Pose(
         val dy: Float, val tilt: Float, val sx: Float, val sy: Float,
-        val alpha: Int, val sparkle: Float, val droop: Float
+        val alpha: Int, val sparkle: Float, val droop: Float, val dx: Float = 0f
     )
 
     private fun poseFor(m: CompanionMood, t: Float, amp: Float, tiltAmp: Float, speed: Float): Pose {
@@ -229,7 +229,8 @@ class CompanionView(c: Context) : View(c) {
         val boxW = w - pad * 2; val boxH = h - pad * 2
         val scale = minOf(boxW / bmp.width, boxH / bmp.height)
         val dw = bmp.width * scale; val dh = bmp.height * scale
-        val cx = w / 2f
+        val sway = if (reduceMotion) 0f else sin(t * speed * 1.7f) * w * 0.035f
+        val cx = w / 2f + sway
         val baseY = h / 2f + pose.dy * h
         val left = cx - dw / 2f; val top = baseY - dh / 2f
 

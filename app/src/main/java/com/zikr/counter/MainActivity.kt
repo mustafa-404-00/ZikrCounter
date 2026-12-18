@@ -248,7 +248,7 @@ class MainActivity : Activity() {
             lb.gravity = Gravity.CENTER
             item.addView(lb, ui.lp(3))
 
-            item.setOnClickListener { Sfx.nav(this); select(i) }
+            item.setOnClickListener { select(i) }
             nav.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             navPills.add(pill)
             navIcons.add(iv)

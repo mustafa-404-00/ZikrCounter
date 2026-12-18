@@ -2,6 +2,7 @@ package com.zikr.counter
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +10,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -17,36 +19,51 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.Calendar
 import kotlin.math.abs
+import kotlin.random.Random
 
 /**
- * Companion layer over the existing app. The companion (exact approved 3D
- * artwork, no frame) roams gently around the screen like a genie while the
- * user browses — moving between safe spots that never cover content for
- * long, peeking from edges, returning to top-centre when idle or on long
- * press. It can be dragged anywhere and pinned, or told to roam / stay put.
- * Speech bubble and panel pop in/out with a soft spring from the avatar.
+ * Companion layer over the existing app — the app's signature feature.
+ *
+ * The companion (exact approved 3D artwork, no frame) roams the interface
+ * like a genie while the user browses: curved paths, hops, tilts, an
+ * occasional full spin, peeking from edges, drifting right and left, and
+ * returning to top-centre when idle or on long press. It can be dragged
+ * anywhere and pinned there.
+ *
+ * Tapping it NEVER opens a panel: a tap is a playful reaction plus speech
+ * in a cartoon thought bubble — small dots growing out of the companion
+ * into the main bubble, following it wherever it roams, with small elegant
+ * quick-reply chips inside the bubble when it asks a question. All
+ * companion settings live in Settings ← رفيق يقين only.
+ *
  * Dialogue comes from the large local CompanionContent library with
- * anti-repeat memory and interactive quick replies. Switching it off
- * removes the layer completely; the app layout underneath is untouched.
+ * anti-repeat memory; the brain decides timing (quiet after adhan, at
+ * night, when muted, daily cap). Switching the companion off removes the
+ * layer completely; the app layout underneath is untouched and companion
+ * data stays in its own preferences file.
  */
 class CompanionOverlay(private val a: MainActivity) {
 
     val root = FrameLayout(a)
     private val ui get() = a.ui
     private val handler = Handler(Looper.getMainLooper())
-    private var column: LinearLayout? = null
     private var avatar: CompanionView? = null
+    private var bubbleWrap: FrameLayout? = null
     private var bubbleBox: LinearLayout? = null
     private var bubbleText: TextView? = null
     private var replyRow: LinearLayout? = null
-    private var panel: LinearLayout? = null
-    private var panelOpen = false
+    private var dot1: View? = null
+    private var dot2: View? = null
     private var lastDecision: CompanionDecision? = null
     private var lastInput: CompanionInput? = null
     private var bubbleShownAt = 0L
+    private var bubbleAbove = false
     private var wanderCount = 0
     private var tapStreak = 0
     private var lastTapMs = 0L
+    private var moveAnim: ValueAnimator? = null
+    private var currentTab = 0
+    private val rnd = Random(System.nanoTime())
 
     private val reduceMotion: Boolean = try {
         Settings.Global.getFloat(
@@ -55,17 +72,15 @@ class CompanionOverlay(private val a: MainActivity) {
     } catch (e: Exception) { false }
 
     private val hideBubble = Runnable {
-        if (!panelOpen) {
-            popOut(bubbleBox)
-            if (bubbleShownAt > 0) CompanionMemory.recordResponse(a, false)
-            bubbleShownAt = 0L
-        }
+        hideThought()
+        if (bubbleShownAt > 0) CompanionMemory.recordResponse(a, false)
+        bubbleShownAt = 0L
     }
 
     private val wanderTick = object : Runnable {
         override fun run() {
             maybeWander()
-            handler.postDelayed(this, 26_000)
+            handler.postDelayed(this, 15_000 + rnd.nextLong(9_000))
         }
     }
 
@@ -76,41 +91,34 @@ class CompanionOverlay(private val a: MainActivity) {
         root.isClickable = false
         root.isFocusable = false
         build()
-        handler.postDelayed(wanderTick, 18_000)
+        handler.postDelayed(wanderTick, 12_000)
     }
 
-    private fun colWidth() = ui.dp(if (ui.elderly) 352 else 320)
+    private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
+    private fun bubbleWidth() = ui.dp(if (ui.elderly) 292 else 252)
 
     private fun build() {
         root.removeAllViews()
-        panelOpen = false
+        moveAnim?.cancel()
         if (!CompanionPrefs.enabled(a)) {
             root.visibility = View.GONE
             return
         }
         root.visibility = View.VISIBLE
         val elderly = ui.elderly
-        val size = ui.dp(if (elderly) 88 else 70)
+        val size = avatarSize()
 
-        val col = LinearLayout(a)
-        col.orientation = LinearLayout.VERTICAL
-        col.gravity = Gravity.CENTER_HORIZONTAL
-        col.isClickable = false
-
-        val av = CompanionView(a)
-        av.character = CompanionPrefs.character(a)
-        av.contentDescription = "رفيق يقين: " + CompanionPrefs.name(a)
-        attachAvatarTouch(av)
-        col.addView(av, LinearLayout.LayoutParams(size, size))
-        avatar = av
+        // ---- thought bubble: dots growing into the main bubble ----
+        val wrap = FrameLayout(a)
+        wrap.isClickable = false
+        wrap.visibility = View.GONE
 
         val bb = LinearLayout(a)
         bb.orientation = LinearLayout.VERTICAL
         bb.gravity = Gravity.CENTER_HORIZONTAL
-        bb.background = ui.round(Color.WHITE, 18)
-        bb.elevation = ui.dp(6).toFloat()
-        bb.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9))
-        bb.visibility = View.GONE
+        bb.background = ui.round(Color.WHITE, 22)
+        bb.elevation = ui.dp(7).toFloat()
+        bb.setPadding(ui.dp(15), ui.dp(10), ui.dp(15), ui.dp(10))
         val bt = TextView(a)
         bt.textSize = if (elderly) 16f else 13.5f
         bt.typeface = ui.bodyFace
@@ -122,114 +130,215 @@ class CompanionOverlay(private val a: MainActivity) {
         rr.gravity = Gravity.CENTER
         rr.visibility = View.GONE
         bb.addView(rr, ui.lp(8))
-        val blp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        wrap.addView(
+            bb,
+            FrameLayout.LayoutParams(bubbleWidth(), FrameLayout.LayoutParams.WRAP_CONTENT)
         )
-        blp.topMargin = ui.dp(2)
-        col.addView(bb, blp)
-        bubbleBox = bb; bubbleText = bt; replyRow = rr
 
-        val pn = LinearLayout(a)
-        pn.orientation = LinearLayout.VERTICAL
-        pn.background = ui.round(ui.pal.card, 22)
-        pn.elevation = ui.dp(10).toFloat()
-        pn.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14))
-        pn.visibility = View.GONE
-        val plp = LinearLayout.LayoutParams(
-            ui.dp(if (elderly) 340 else 308), LinearLayout.LayoutParams.WRAP_CONTENT
+        fun dot(dpSize: Int): View {
+            val d = View(a)
+            d.background = ui.round(Color.WHITE, 999)
+            d.elevation = ui.dp(5).toFloat()
+            wrap.addView(d, FrameLayout.LayoutParams(ui.dp(dpSize), ui.dp(dpSize)))
+            return d
+        }
+        val d2 = dot(16)   // bigger dot, nearer the bubble
+        val d1 = dot(9)    // small dot, nearest the companion
+
+        root.addView(
+            wrap,
+            FrameLayout.LayoutParams(bubbleWidth(), ui.dp(if (elderly) 240 else 210))
         )
-        plp.topMargin = ui.dp(6)
-        col.addView(pn, plp)
-        panel = pn
+        bubbleWrap = wrap; bubbleBox = bb; bubbleText = bt; replyRow = rr
+        dot1 = d1; dot2 = d2
 
-        val lp = FrameLayout.LayoutParams(colWidth(), FrameLayout.LayoutParams.WRAP_CONTENT)
-        lp.gravity = Gravity.TOP or Gravity.START
-        lp.topMargin = ui.dp(2)
-        root.addView(col, lp)
-        column = col
+        // ---- avatar (no frame) ----
+        val av = CompanionView(a)
+        av.character = CompanionPrefs.character(a)
+        av.contentDescription = "رفيق يقين: " + CompanionPrefs.name(a)
+        attachAvatarTouch(av)
+        val alp = FrameLayout.LayoutParams(size, size)
+        alp.gravity = Gravity.TOP or Gravity.START
+        root.addView(av, alp)
+        avatar = av
+
         root.post { placeHome(instant = true) }
     }
 
     fun rebuild() {
         handler.removeCallbacks(hideBubble)
+        bubbleShownAt = 0L
         build()
         refresh(userTapped = false)
     }
 
     // ---------- positioning / roaming ----------
 
-    private fun maxX(): Float = maxOf(0f, (root.width - colWidth()).toFloat())
-    private fun maxY(): Float = maxOf(0f, (root.height - ui.dp(190)).toFloat())
+    private fun maxX(): Float = maxOf(0f, (root.width - avatarSize()).toFloat())
+    private fun maxY(): Float = maxOf(0f, (root.height - avatarSize() - ui.dp(86)).toFloat())
 
     private fun placeHome(instant: Boolean) {
-        val col = column ?: return
         if (root.width == 0) return
-        moveTo(maxX() / 2f, 0f, instant)
+        moveTo(maxX() / 2f, ui.dp(2).toFloat(), instant, spin = false)
     }
 
-    private fun moveTo(x: Float, y: Float, instant: Boolean) {
-        val col = column ?: return
-        val tx = x.coerceIn(-colWidth() * 0.35f, maxX() + colWidth() * 0.35f)
+    /**
+     * Curved, natural movement: quadratic-bezier path with a hop arc,
+     * direction tilt, squash on landing and an occasional full spin.
+     */
+    private fun moveTo(x: Float, y: Float, instant: Boolean, spin: Boolean) {
+        val av = avatar ?: return
+        val tx = x.coerceIn(-avatarSize() * 0.38f, maxX() + avatarSize() * 0.38f)
         val ty = y.coerceIn(0f, maxY())
+        moveAnim?.cancel()
         if (instant || reduceMotion) {
-            col.translationX = tx; col.translationY = ty
-        } else {
-            col.animate().translationX(tx).translationY(ty)
-                .setDuration(1500).setInterpolator(DecelerateInterpolator()).start()
-            avatar?.animate()?.rotation(if (tx > col.translationX) 7f else -7f)
-                ?.setDuration(700)?.withEndAction {
-                    avatar?.animate()?.rotation(0f)?.setDuration(600)?.start()
-                }?.start()
+            av.translationX = tx; av.translationY = ty; av.rotation = 0f
+            positionBubble()
+            return
         }
+        val sx = av.translationX; val sy = av.translationY
+        val dist = kotlin.math.hypot(tx - sx, ty - sy)
+        if (dist < ui.dp(6)) { positionBubble(); return }
+        // control point: midpoint pushed sideways/up for a curved hop path
+        val bend = (if (tx > sx) -1f else 1f) * dist * (0.10f + rnd.nextFloat() * 0.12f)
+        val cx = (sx + tx) / 2f + bend
+        val cy = minOf(sy, ty) - dist * (0.10f + rnd.nextFloat() * 0.10f)
+        val dur = (650 + dist * 1.15f).toLong().coerceIn(750, 2300)
+        val dir = if (tx > sx) 1f else -1f
+        val doSpin = spin || rnd.nextFloat() < 0.16f
+        if (doSpin) Sfx.companionSpin(a)
+        val anim = ValueAnimator.ofFloat(0f, 1f)
+        anim.duration = dur
+        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.addUpdateListener { va ->
+            val t = va.animatedValue as Float
+            val u = 1f - t
+            av.translationX = u * u * sx + 2 * u * t * cx + t * t * tx
+            av.translationY = u * u * sy + 2 * u * t * cy + t * t * ty
+            // tilt into the direction of travel, settle upright at the end
+            val lean = kotlin.math.sin(t * Math.PI).toFloat() * 13f * dir
+            av.rotation = if (doSpin) t * 360f * dir + lean * 0.3f else lean
+            // stretch while flying, squash on landing
+            val stretch = kotlin.math.sin(t * Math.PI).toFloat()
+            av.scaleX = 1f - stretch * 0.05f
+            av.scaleY = 1f + stretch * 0.07f
+            positionBubble()
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                av.rotation = 0f
+                // landing squash-and-recover
+                av.animate().scaleX(1.14f).scaleY(0.86f).setDuration(110)
+                    .withEndAction {
+                        av.animate().scaleX(1f).scaleY(1f).setDuration(240)
+                            .setInterpolator(OvershootInterpolator(2.2f)).start()
+                    }.start()
+                positionBubble()
+            }
+        })
+        moveAnim = anim
+        anim.start()
+    }
+
+    /** Keep the thought bubble attached to the companion, on-screen. */
+    private fun positionBubble() {
+        val av = avatar ?: return
+        val wrap = bubbleWrap ?: return
+        if (wrap.visibility != View.VISIBLE || root.width == 0) return
+        val size = avatarSize().toFloat()
+        val bw = bubbleWidth().toFloat()
+        val bbH0 = if ((bubbleBox?.height ?: 0) > 0) bubbleBox!!.height.toFloat() else ui.dp(70).toFloat()
+        val bh = bbH0 + ui.dp(32)
+        val avCx = av.translationX + size / 2f
+        // below the companion normally; above when it roams low
+        bubbleAbove = av.translationY > root.height * 0.52f
+        val dotsH = ui.dp(30).toFloat()
+        val wx = (avCx - bw / 2f).coerceIn(ui.dp(8).toFloat(),
+            maxOf(ui.dp(8).toFloat(), root.width - bw - ui.dp(8)))
+        val wy = if (bubbleAbove) av.translationY - bh - ui.dp(2)
+        else av.translationY + size - ui.dp(4)
+        wrap.translationX = wx
+        wrap.translationY = wy.coerceIn(ui.dp(4).toFloat(),
+            maxOf(ui.dp(4).toFloat(), root.height - bh - ui.dp(70)))
+        // dots between companion and bubble, growing toward the bubble
+        val bb = bubbleBox ?: return
+        val d1 = dot1 ?: return
+        val d2 = dot2 ?: return
+        val relCx = (avCx - wx).coerceIn(ui.dp(26).toFloat(), bw - ui.dp(26))
+        if (bubbleAbove) {
+            // bubble on top, dots below it descending to the companion
+            bb.translationY = 0f
+            val bbH = bbH0
+            d2.translationX = relCx - ui.dp(8); d2.translationY = bbH + ui.dp(3)
+            d1.translationX = relCx - ui.dp(4); d1.translationY = bbH + ui.dp(23)
+        } else {
+            d1.translationX = relCx - ui.dp(4); d1.translationY = ui.dp(0).toFloat()
+            d2.translationX = relCx - ui.dp(8); d2.translationY = ui.dp(13).toFloat()
+            bb.translationY = dotsH
+        }
+    }
+
+    private fun quietHours(): Boolean {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (hour >= 23 || hour < 4) return true
+        val cur = AdhanSchedule.current(a, System.currentTimeMillis())
+        if (cur != null && (System.currentTimeMillis() - cur.second) / 60000L in 0..9) return true
+        return false
     }
 
     private fun maybeWander() {
         if (!CompanionPrefs.enabled(a) || !CompanionPrefs.roamEnabled(a)) return
-        if (panelOpen || bubbleBox?.visibility == View.VISIBLE) return
+        if (bubbleWrap?.visibility == View.VISIBLE) return
         if (root.width == 0 || !root.isAttachedToWindow) return
+        if (quietHours()) return
         wanderCount++
-        if (wanderCount >= 4) { // drift back home after a few stops
+        if (wanderCount >= 5) { // drift back home after a few stops
             wanderCount = 0
             placeHome(instant = false)
             return
         }
+        // edge-hugging spots so it never sits on reading/counting content
         val spots = listOf(
-            0.04f to 0.06f, 0.92f to 0.06f, 0.02f to 0.34f,
-            0.94f to 0.34f, 0.08f to 0.66f, 0.86f to 0.66f, 0.5f to 0f
+            0.03f to 0.05f, 0.95f to 0.05f, 0.02f to 0.30f, 0.96f to 0.30f,
+            0.04f to 0.58f, 0.93f to 0.58f, 0.5f to 0.0f, 0.5f to 0.80f
         )
-        val spot = spots[(System.currentTimeMillis() / 26000 % spots.size).toInt()]
-        // occasional peek from the edge, then settle back in
-        if (wanderCount == 2 && spot.first < 0.1f) {
-            moveTo(-colWidth() * 0.30f, maxY() * spot.second, instant = false)
+        val spot = spots[rnd.nextInt(spots.size)]
+        // sometimes peek from the edge first, then settle in
+        if (rnd.nextFloat() < 0.30f && (spot.first < 0.1f || spot.first > 0.9f)) {
+            val peekX = if (spot.first < 0.1f) -avatarSize() * 0.42f
+            else maxX() + avatarSize() * 0.42f
+            moveTo(peekX, maxY() * spot.second, instant = false, spin = false)
             handler.postDelayed({
-                if (!panelOpen) moveTo(maxX() * spot.first, maxY() * spot.second, false)
-            }, 2600)
+                if (bubbleWrap?.visibility != View.VISIBLE)
+                    moveTo(maxX() * spot.first, maxY() * spot.second, false, spin = false)
+            }, 2400)
         } else {
-            moveTo(maxX() * spot.first, maxY() * spot.second, instant = false)
+            moveTo(maxX() * spot.first, maxY() * spot.second, instant = false,
+                spin = rnd.nextFloat() < 0.22f)
         }
     }
 
-    /** Called when the user switches tabs: drift to a new spot, maybe comment. */
+    /** Tab switch: drift to a new edge spot, maybe a throttled comment. */
     fun onTab(i: Int) {
+        currentTab = i
         if (!CompanionPrefs.enabled(a)) return
-        if (CompanionPrefs.roamEnabled(a) && !panelOpen) {
-            val spots = listOf(0.9f to 0.1f, 0.05f to 0.3f, 0.88f to 0.55f, 0.5f to 0f, 0.06f to 0.62f)
+        if (CompanionPrefs.roamEnabled(a) && bubbleWrap?.visibility != View.VISIBLE) {
+            val spots = listOf(0.94f to 0.08f, 0.03f to 0.26f, 0.92f to 0.5f,
+                0.5f to 0.0f, 0.04f to 0.55f)
             val spot = spots[i.coerceIn(0, spots.size - 1)]
-            root.post { moveTo(maxX() * spot.first, maxY() * spot.second, false) }
+            root.post { moveTo(maxX() * spot.first, maxY() * spot.second, false, spin = false) }
         }
-        // tab-aware line, heavily throttled so it never nags
         val p = CompanionPrefs.of(a)
         val now = System.currentTimeMillis()
-        if (CompanionPrefs.mutedToday(a) || panelOpen) return
+        if (CompanionPrefs.mutedToday(a)) return
         if (now - p.getLong("last_tab_speak", 0L) < 10 * 60_000L) return
         if (CompanionMemory.speaksToday(a) >= CompanionBrain.MAX_SPEAKS_PER_DAY) return
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        if (hour >= 23 || hour < 4) return
+        if (quietHours()) return
         val keys = listOf("tab_home", "tab_circle", "tab_goals", "tab_dhikr", "tab_settings")
         p.edit().putLong("last_tab_speak", now).apply()
         val msg = CompanionContent.pick(a, keys[i.coerceIn(0, 4)],
             CompanionPrefs.temperament(a), vars())
-        showRawBubble(msg, CompanionMood.NORMAL, null)
+        showThought(msg, CompanionMood.NORMAL, null)
         CompanionMemory.recordSpoke(a, keys[i.coerceIn(0, 4)])
     }
 
@@ -237,36 +346,38 @@ class CompanionOverlay(private val a: MainActivity) {
         var downX = 0f; var downY = 0f; var startTx = 0f; var startTy = 0f
         var dragging = false; var downAt = 0L
         av.setOnTouchListener { _, ev ->
-            val col = column ?: return@setOnTouchListener false
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.rawX; downY = ev.rawY
-                    startTx = col.translationX; startTy = col.translationY
+                    startTx = av.translationX; startTy = av.translationY
                     dragging = false; downAt = System.currentTimeMillis()
+                    moveAnim?.cancel()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - downX; val dy = ev.rawY - downY
                     if (abs(dx) + abs(dy) > ui.dp(14)) dragging = true
                     if (dragging) {
-                        col.animate().cancel()
-                        col.translationX = (startTx + dx).coerceIn(0f, maxX())
-                        col.translationY = (startTy + dy).coerceIn(0f, maxY())
+                        av.translationX = (startTx + dx).coerceIn(0f, maxX())
+                        av.translationY = (startTy + dy).coerceIn(0f, maxY())
+                        av.rotation = (dx * 0.04f).coerceIn(-16f, 16f)
+                        positionBubble()
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val held = System.currentTimeMillis() - downAt
+                    av.animate().rotation(0f).setDuration(220).start()
                     when {
                         dragging -> {
-                            // dropped: stay here, roaming pauses until re-enabled
                             CompanionPrefs.setRoamEnabled(a, false)
-                            Toast.makeText(a, "ثبّتّ الرفيق هنا، شغّل التجول من لوحته لو عاوزه يتحرك",
+                            Toast.makeText(a,
+                                "ثبّتّ الرفيق هنا، شغّل التجول من الإعدادات ← رفيق يقين",
                                 Toast.LENGTH_SHORT).show()
                         }
-                        held > 550 -> { // long press: back home
+                        held > 550 -> {
                             placeHome(instant = false)
-                            Toast.makeText(a, "الرفيق رجع فوق في النص", Toast.LENGTH_SHORT).show()
+                            hop(spin = true)
                         }
                         else -> onAvatarTap()
                     }
@@ -275,6 +386,36 @@ class CompanionOverlay(private val a: MainActivity) {
                 else -> false
             }
         }
+    }
+
+    /** Playful hop (+ optional full spin) used on tap / long press. */
+    private fun hop(spin: Boolean) {
+        val av = avatar ?: return
+        if (reduceMotion) return
+        if (spin) Sfx.companionSpin(a)
+        av.animate().cancel()
+        val baseY = av.translationY
+        val anim = ValueAnimator.ofFloat(0f, 1f)
+        anim.duration = if (spin) 720 else 520
+        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.addUpdateListener { va ->
+            val t = va.animatedValue as Float
+            val arc = kotlin.math.sin(t * Math.PI).toFloat()
+            av.translationY = baseY - arc * ui.dp(34)
+            av.rotation = if (spin) t * 360f else kotlin.math.sin(t * Math.PI * 2).toFloat() * 9f
+            av.scaleX = 1f - arc * 0.06f + if (t > 0.92f) 0.10f else 0f
+            av.scaleY = 1f + arc * 0.08f - if (t > 0.92f) 0.10f else 0f
+            positionBubble()
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                av.translationY = baseY; av.rotation = 0f
+                av.animate().scaleX(1f).scaleY(1f).setDuration(240)
+                    .setInterpolator(OvershootInterpolator(2.4f)).start()
+                positionBubble()
+            }
+        })
+        anim.start()
     }
 
     // ---------- brain / dialogue ----------
@@ -328,15 +469,11 @@ class CompanionOverlay(private val a: MainActivity) {
         )
     }
 
-    /** Map a brain decision to a rich content category. */
     private fun contentKey(d: CompanionDecision): String = when (d.key) {
         "post_prayer" -> "after_prayer"
         "encourage" -> {
             val inp = lastInput
-            when {
-                inp == null || inp.wirdToday == 0 -> "wird_zero"
-                else -> "wird_progress"
-            }
+            if (inp == null || inp.wirdToday == 0) "wird_zero" else "wird_progress"
         }
         else -> d.key
     }
@@ -353,20 +490,22 @@ class CompanionOverlay(private val a: MainActivity) {
         lastDecision = decision
         avatar?.character = CompanionPrefs.character(a)
         avatar?.mood = decision.mood
-        if (decision.speak && decision.message.isNotEmpty() && !panelOpen) {
+        if (decision.speak && decision.message.isNotEmpty()) {
             val msg = if (decision.question != null) decision.message
             else CompanionContent.pick(a, contentKey(decision),
                 CompanionPrefs.temperament(a), vars())
-            showRawBubble(msg, decision.mood, decision.question)
+            showThought(msg, decision.mood, decision.question)
             if (!userTapped) CompanionMemory.recordSpoke(a, decision.key)
             playDecisionSound(decision)
         }
     }
 
-    private fun showRawBubble(
+    // ---------- thought bubble ----------
+
+    private fun showThought(
         msg: String, mood: CompanionMood, question: CompanionContent.Question?
     ) {
-        val bb = bubbleBox ?: return
+        val wrap = bubbleWrap ?: return
         bubbleText?.text = msg
         avatar?.mood = mood
         val rr = replyRow
@@ -374,15 +513,24 @@ class CompanionOverlay(private val a: MainActivity) {
         if (question != null && rr != null) {
             rr.visibility = View.VISIBLE
             for ((label, replyKey, action) in question.options) {
-                val chip = ui.btn(label, 1)
-                chip.textSize = 13f
-                chip.minimumHeight = ui.dp(40)
+                val chip = TextView(a)
+                chip.text = label
+                chip.textSize = if (ui.elderly) 14.5f else 12.5f
+                chip.typeface = ui.boldFace
+                chip.setTextColor(ui.pal.accent)
+                chip.background = ui.round(ui.withAlpha(ui.pal.accent, 34), 999)
+                chip.gravity = Gravity.CENTER
+                chip.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7))
+                chip.isClickable = true
+                ui.ripple(chip)
                 chip.setOnClickListener {
                     CompanionMemory.recordResponse(a, true)
-                    showRawBubble(CompanionContent.reply(replyKey),
+                    bubbleShownAt = 0L
+                    showThought(CompanionContent.reply(replyKey),
                         CompanionMood.HAPPY, null)
+                    hop(spin = false)
                     if (action != CompanionAction.NONE) {
-                        handler.postDelayed({ runAction(action) }, 900)
+                        handler.postDelayed({ runAction(action) }, 1100)
                     }
                 }
                 val lp = LinearLayout.LayoutParams(
@@ -395,53 +543,59 @@ class CompanionOverlay(private val a: MainActivity) {
         } else {
             rr?.visibility = View.GONE
         }
-        popIn(bb)
+
+        wrap.visibility = View.VISIBLE
+        wrap.post {
+            positionBubble()
+            // dots grow in sequence, then the bubble pops
+            val parts = listOfNotNull(dot1, dot2, bubbleBox)
+            if (reduceMotion) {
+                parts.forEach { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
+            } else {
+                parts.forEachIndexed { i, v ->
+                    v.alpha = 0f; v.scaleX = 0.2f; v.scaleY = 0.2f
+                    v.pivotX = v.width / 2f
+                    v.pivotY = if (bubbleAbove) v.height.toFloat() else 0f
+                    v.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                        .setStartDelay(i * 130L)
+                        .setDuration(300)
+                        .setInterpolator(OvershootInterpolator(1.9f)).start()
+                }
+            }
+            positionBubble()
+        }
         bubbleShownAt = System.currentTimeMillis()
         handler.removeCallbacks(hideBubble)
-        handler.postDelayed(hideBubble, if (question != null) 25_000 else 14_000)
+        handler.postDelayed(hideBubble, if (question != null) 22_000 else 10_000)
     }
 
-    // ---------- pop animations ----------
-
-    private fun popIn(v: View?) {
-        v ?: return
-        v.visibility = View.VISIBLE
-        if (reduceMotion) { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; return }
-        v.pivotX = v.width / 2f; v.pivotY = 0f
-        v.alpha = 0f; v.scaleX = 0.55f; v.scaleY = 0.55f
-        v.translationY = -ui.dp(10).toFloat()
-        v.post {
-            v.pivotX = v.width / 2f; v.pivotY = 0f
-            v.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                .setDuration(340).setInterpolator(OvershootInterpolator(1.6f)).start()
+    private fun hideThought() {
+        val wrap = bubbleWrap ?: return
+        if (wrap.visibility != View.VISIBLE) return
+        if (reduceMotion) { wrap.visibility = View.GONE; return }
+        val parts = listOfNotNull(bubbleBox, dot2, dot1) // reverse sequence
+        parts.forEachIndexed { i, v ->
+            v.animate().alpha(0f).scaleX(0.3f).scaleY(0.3f)
+                .setStartDelay(i * 90L).setDuration(200)
+                .setInterpolator(DecelerateInterpolator())
+                .setListener(if (i == parts.size - 1)
+                    object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            wrap.visibility = View.GONE
+                            parts.forEach {
+                                it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f
+                                it.animate().setListener(null)
+                            }
+                        }
+                    } else null)
+                .start()
         }
-    }
-
-    private fun popOut(v: View?) {
-        v ?: return
-        if (v.visibility != View.VISIBLE) return
-        if (reduceMotion) { v.visibility = View.GONE; return }
-        v.pivotX = v.width / 2f; v.pivotY = 0f
-        v.animate().alpha(0f).scaleX(0.7f).scaleY(0.7f)
-            .translationY(-ui.dp(8).toFloat()).setDuration(210)
-            .setInterpolator(DecelerateInterpolator())
-            .setListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    v.visibility = View.GONE
-                    v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; v.translationY = 0f
-                    v.animate().setListener(null)
-                }
-            }).start()
     }
 
     // ---------- sound ----------
 
     private fun playDecisionSound(decision: CompanionDecision) {
-        if (CompanionPrefs.mutedToday(a)) return
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        if (hour >= 23 || hour < 4) return
-        val cur = AdhanSchedule.current(a, System.currentTimeMillis())
-        if (cur != null && (System.currentTimeMillis() - cur.second) / 60000L in 0..9) return
+        if (CompanionPrefs.mutedToday(a) || quietHours()) return
         when (decision.mood) {
             CompanionMood.CELEBRATE -> Sfx.companionCelebrate(a)
             CompanionMood.HAPPY -> Sfx.companionHappy(a)
@@ -451,117 +605,32 @@ class CompanionOverlay(private val a: MainActivity) {
         }
     }
 
-    // ---------- tap / panel ----------
+    // ---------- tap: reaction + thought bubble ONLY, never a panel ----------
 
     private fun onAvatarTap() {
-        if (!CompanionPrefs.mutedToday(a)) Sfx.companionTap(a)
         val now = System.currentTimeMillis()
         tapStreak = if (now - lastTapMs < 4000) tapStreak + 1 else 1
         lastTapMs = now
-        if (panelOpen) { closePanel(); return }
         handler.removeCallbacks(hideBubble)
-        bubbleBox?.visibility = View.GONE
         bubbleShownAt = 0L
+
+        val spin = tapStreak % 4 == 0
+        hop(spin = spin)
+        if (!CompanionPrefs.mutedToday(a) && !quietHours()) {
+            if (!spin) Sfx.companionTap(a)
+        }
+        avatar?.mood = CompanionMood.HAPPY
+
+        // let the brain speak if it has something timely; otherwise playful line
+        val before = bubbleShownAt
         refresh(userTapped = true)
-        // playful teasing on repeated taps, instead of the panel every time
-        if (tapStreak >= 3) {
-            tapStreak = 0
-            showRawBubble(
-                CompanionContent.pick(a, "tap_tease", CompanionPrefs.temperament(a), vars()),
-                CompanionMood.HAPPY, null
-            )
-            return
+        if (bubbleShownAt == before) {
+            val key = if (tapStreak >= 3) "tap_tease" else "encourage"
+            if (tapStreak >= 3) tapStreak = 0
+            val msg = CompanionContent.pick(a, key,
+                CompanionPrefs.temperament(a), vars())
+            showThought(msg, CompanionMood.HAPPY, null)
         }
-        openPanel()
-    }
-
-    private fun closePanel() {
-        panelOpen = false
-        popOut(panel)
-    }
-
-    private fun openPanel() {
-        val pn = panel ?: return
-        val decision = lastDecision
-        pn.removeAllViews()
-        val name = CompanionPrefs.name(a)
-        val charLabel = CompanionChars.list[CompanionPrefs.character(a)].label
-        val tempLabel = arrayOf("هادي", "مرح", "حازم")[CompanionPrefs.temperament(a)]
-
-        val title = ui.tv(name, 20f, ui.pal.text, true)
-        title.gravity = Gravity.CENTER
-        pn.addView(title)
-        val sub = ui.note(charLabel + " • طبعه " + tempLabel +
-            " • معاك من " + CompanionMemory.activeDays(a) + " يوم")
-        sub.gravity = Gravity.CENTER
-        pn.addView(sub, ui.lp(2))
-
-        val msg = decision?.message?.takeIf { it.isNotEmpty() }
-            ?: CompanionContent.pick(a, "encourage", CompanionPrefs.temperament(a), vars())
-        val msgTv = ui.tv(msg, 15.5f, ui.pal.text, false)
-        msgTv.gravity = Gravity.CENTER
-        pn.addView(msgTv, ui.lp(10))
-
-        if (decision != null && decision.action != CompanionAction.NONE &&
-            decision.actionLabel.isNotEmpty()
-        ) {
-            val act = ui.btn(decision.actionLabel, 0)
-            act.setOnClickListener {
-                CompanionMemory.recordResponse(a, true)
-                closePanel()
-                runAction(decision.action)
-            }
-            pn.addView(act, ui.lp(12))
-        }
-
-        val row = LinearLayout(a)
-        row.orientation = LinearLayout.HORIZONTAL
-        val gallery = ui.btn("غيّر الرفيق", 1)
-        gallery.setOnClickListener {
-            closePanel()
-            a.openSub(CompanionPage.build(a))
-        }
-        row.addView(gallery, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val mute = ui.btn("اسكت النهارده", 1)
-        mute.setOnClickListener {
-            CompanionPrefs.muteToday(a)
-            closePanel()
-            Toast.makeText(a, name + " هيسكت لآخر النهارده", Toast.LENGTH_SHORT).show()
-        }
-        val mlp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        mlp.marginStart = ui.dp(8)
-        row.addView(mute, mlp)
-        pn.addView(row, ui.lp(8))
-
-        val row2 = LinearLayout(a)
-        row2.orientation = LinearLayout.HORIZONTAL
-        val roam = ui.btn(
-            if (CompanionPrefs.roamEnabled(a)) "ثبّته فوق" else "خلّيه يتجول", 1
-        )
-        roam.setOnClickListener {
-            val nowRoam = !CompanionPrefs.roamEnabled(a)
-            CompanionPrefs.setRoamEnabled(a, nowRoam)
-            if (!nowRoam) placeHome(instant = false)
-            Toast.makeText(a,
-                if (nowRoam) "الرفيق هيتجول حواليك" else "الرفيق ثابت فوق في النص",
-                Toast.LENGTH_SHORT).show()
-            closePanel()
-        }
-        row2.addView(roam, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val off = ui.btn("إيقاف الرفيق", 2)
-        off.setOnClickListener {
-            CompanionPrefs.setEnabled(a, false)
-            rebuild()
-            Toast.makeText(a, "الرفيق اتقفل، تقدر ترجعه من الإعدادات",
-                Toast.LENGTH_SHORT).show()
-        }
-        val olp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        olp.marginStart = ui.dp(8)
-        row2.addView(off, olp)
-        pn.addView(row2, ui.lp(8))
-
-        popIn(pn)
-        panelOpen = true
     }
 
     private fun runAction(action: CompanionAction) {
