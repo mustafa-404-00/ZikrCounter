@@ -49,6 +49,17 @@ object SettingsPage {
         )
 
         root.addView(
+            ui.group(null, "رفيق يقين", "اختيار الرفيق وكل إعداداته في صفحة واحدة مرتبة", true) { b ->
+                val pick = ui.btn("اختار رفيقك وإعداداته", 1)
+                pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
+                b.addView(pick, ui.lp(10))
+                b.addView(ui.note(
+                    "المعرض بالفئات والاسم والطبع ومفاتيح التشغيل والصوت والتجول والكتم ومسح الذاكرة، كلها هناك في مكان واحد."
+                ), ui.lp(8))
+            }, ui.lp(14)
+        )
+
+        root.addView(
             ui.group(Icons.DROP, "المظهر", "الثيم ووضع الشاشة", true) { b ->
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),

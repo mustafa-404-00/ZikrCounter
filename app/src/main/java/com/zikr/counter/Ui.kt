@@ -194,8 +194,11 @@ class Ui(private val a: Activity) {
             val open = body.visibility != View.VISIBLE
             if (open) {
                 body.alpha = 0f
+                body.scaleY = 0.92f
+                body.pivotY = 0f
                 body.visibility = View.VISIBLE
-                body.animate().alpha(1f).setDuration(200).start()
+                body.animate().alpha(1f).scaleY(1f).setDuration(260)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
             } else {
                 body.visibility = View.GONE
             }
@@ -319,7 +322,11 @@ class Ui(private val a: Activity) {
 
     // kind: 0 = filled, 1 = tonal, 2 = danger tonal
     fun btn(label: String, kind: Int): Button {
-        val b = Button(a)
+        val b = object : Button(a) {
+            override fun performClick(): Boolean {
+                    return super.performClick()
+            }
+        }
         b.text = label
         b.textSize = 15f * fontScale
         b.typeface = boldFace
