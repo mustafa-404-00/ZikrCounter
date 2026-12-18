@@ -235,9 +235,12 @@ class MainActivity : Activity() {
             val wrap = FrameLayout(this)
             val pill = View(this)
             val iv = ui.ic(tabIcons[i], pal.sub)
-            wrap.addView(pill, FrameLayout.LayoutParams(ui.dp(54), ui.dp(32), Gravity.CENTER))
-            wrap.addView(iv, FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
-            item.addView(wrap, LinearLayout.LayoutParams(ui.dp(54), ui.dp(32)))
+            val pillW = if (ui.elderly) 64 else 54
+            val pillH = if (ui.elderly) 40 else 32
+            val iconS = if (ui.elderly) 28 else 22
+            wrap.addView(pill, FrameLayout.LayoutParams(ui.dp(pillW), ui.dp(pillH), Gravity.CENTER))
+            wrap.addView(iv, FrameLayout.LayoutParams(ui.dp(iconS), ui.dp(iconS), Gravity.CENTER))
+            item.addView(wrap, LinearLayout.LayoutParams(ui.dp(pillW), ui.dp(pillH)))
 
             val lb = ui.tv(tabs[i], 11f, pal.sub, false)
             lb.gravity = Gravity.CENTER

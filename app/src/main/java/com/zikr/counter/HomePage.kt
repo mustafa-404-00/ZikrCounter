@@ -68,6 +68,13 @@ object HomePage {
             quick, "التذكير الصوتي", "شغّال في الخلفية على حسب جدولك",
             prefs.getBoolean(Keys.R_ON, false)
         ) { v -> a.setReminder(v) }
+        ui.addSwitch(
+            quick, "وضع كبار السن", "خط أكبر وأزرار أوضح",
+            prefs.getBoolean("elderly", false)
+        ) { v ->
+            Prefs.setBool(a, "elderly", v)
+            a.recreate()
+        }
         val reset = ui.btn("تصفير العدّاد الحالي", 2)
         reset.setOnClickListener {
             prefs.edit().putInt(Keys.COUNT, 0).apply()

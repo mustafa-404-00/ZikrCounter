@@ -36,6 +36,19 @@ object SettingsPage {
         root.addView(ui.pageTitle("الإعدادات", "المظهر، الخط، النسخ الاحتياطي، وعن التطبيق"))
 
         root.addView(
+            ui.group(Icons.EYE, "وضع كبار السن", "خط أكبر وأزرار أوضح وإعدادات أبسط", true) { b ->
+                ui.addSwitch(
+                    b, "تشغيل وضع كبار السن",
+                    "بيكبّر الخط والأزرار ويطوي الإعدادات المتقدمة، ويرجع كل حاجة زي ما كانت لما تقفله",
+                    prefs.getBoolean("elderly", false)
+                ) { v ->
+                    Prefs.setBool(a, "elderly", v)
+                    a.recreate()
+                }
+            }, ui.lp(14)
+        )
+
+        root.addView(
             ui.group(Icons.DROP, "المظهر", "الثيم ووضع الشاشة", true) { b ->
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),

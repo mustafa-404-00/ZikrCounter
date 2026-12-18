@@ -21,11 +21,24 @@ import android.widget.TextView
 
 class Ui(private val a: Activity) {
 
+    companion object {
+        // folded by default in elderly mode (still one tap away)
+        private val ADVANCED_GROUPS = setOf(
+            "الألوان", "الإطار والخط", "الحركة", "الرمي والضغط", "الإخفاء التلقائي",
+            "صورة خلفية للدايرة", "ويدجت الشاشة الرئيسية", "جدول التشغيل", "وضع النوم",
+            "إمتى يشتغل وإمتى يسكت", "السلسلة والتشجيع", "الاهتزاز والصوت",
+            "الخط", "النسخ الاحتياطي", "النظام"
+        )
+    }
+
     private val p0 = Prefs.of(a)
     val d: Float = a.resources.displayMetrics.density
     val black: Boolean = p0.getInt(Keys.MODE, 0) == 3
     /** Living theme: 0 = none, 1 = Prayer Sky. */
     val living: Int = p0.getInt(Keys.LIVING, 0)
+    /** Elderly mode: bigger text/targets, clearer contrast, advanced groups folded. */
+    val elderly: Boolean = p0.getBoolean("elderly", false)
+    val fontScale: Float = if (elderly) 1.3f else 1f
     val dark: Boolean = living == 1 || computeDark()
     val pal: Pal = if (living == 1) Themes.skyPal()
     else Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
@@ -67,13 +80,15 @@ class Ui(private val a: Activity) {
     fun tv(text: String, size: Float, color: Int, head: Boolean): TextView {
         val t = TextView(a)
         t.text = text
-        t.textSize = size
+        // cap the scale on huge display numbers so they never overflow
+        t.textSize = if (size >= 40f) size * (1f + (fontScale - 1f) * 0.4f) else size * fontScale
         t.setTextColor(color)
         t.typeface = if (head) headFace else bodyFace
         return t
     }
 
-    fun note(text: String): TextView = tv(text, 12.5f, pal.sub, false)
+    fun note(text: String): TextView =
+        tv(text, 12.5f, if (elderly) pal.text else pal.sub, false)
 
     fun ic(spec: String, color: Int): IconView = IconView(a, spec, color)
 
@@ -143,7 +158,7 @@ class Ui(private val a: Activity) {
         val head = LinearLayout(a)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(16), dp(14), dp(16), dp(14))
+        head.setPadding(dp(16), dp(if (elderly) 18 else 14), dp(16), dp(if (elderly) 18 else 14))
 
         if (iconSpec != null) {
             val tile = FrameLayout(a)
@@ -171,7 +186,9 @@ class Ui(private val a: Activity) {
         body.orientation = LinearLayout.VERTICAL
         body.setPadding(dp(16), 0, dp(16), dp(16))
         build(body)
-        body.visibility = if (expanded) View.VISIBLE else View.GONE
+        val startOpen = expanded && !(elderly && title in ADVANCED_GROUPS)
+        body.visibility = if (startOpen) View.VISIBLE else View.GONE
+        arrow.rotation = if (startOpen) 180f else 0f
 
         head.setOnClickListener {
             val open = body.visibility != View.VISIBLE
@@ -235,7 +252,7 @@ class Ui(private val a: Activity) {
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(0, dp(9), 0, dp(9))
+        row.setPadding(0, dp(if (elderly) 14 else 9), 0, dp(if (elderly) 14 else 9))
 
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
@@ -243,6 +260,7 @@ class Ui(private val a: Activity) {
         if (sub != null) texts.addView(note(sub))
 
         val sw = Switch(a)
+        if (elderly) { sw.scaleX = 1.25f; sw.scaleY = 1.25f }
         sw.isChecked = checked
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.thumbTintList = ColorStateList(states, intArrayOf(pal.accent, c("#B8C0BC")))
@@ -276,7 +294,7 @@ class Ui(private val a: Activity) {
         for (i in options.indices) {
             val ch = tv(options[i], 13.5f, pal.text, false)
             ch.gravity = Gravity.CENTER
-            ch.setPadding(dp(4), dp(10), dp(4), dp(10))
+            ch.setPadding(dp(4), dp(if (elderly) 15 else 10), dp(4), dp(if (elderly) 15 else 10))
             wrap.addView(ch, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             chips.add(ch)
         }
@@ -303,10 +321,10 @@ class Ui(private val a: Activity) {
     fun btn(label: String, kind: Int): Button {
         val b = Button(a)
         b.text = label
-        b.textSize = 15f
+        b.textSize = 15f * fontScale
         b.typeface = boldFace
         b.isAllCaps = false
-        b.minimumHeight = dp(50)
+        b.minimumHeight = dp(if (elderly) 64 else 50)
         b.stateListAnimator = null
         if (kind == 0) {
             b.setTextColor(pal.onAccent)
