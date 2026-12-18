@@ -414,10 +414,43 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
-    // Hard caps: the cloud can NEVER balloon, whatever the content.
-    private fun bubbleWidth() = ui.dp(if (ui.elderly) 164 else 148)
+
+    // Bubble size is MEASURED from the words first (comic-lettering rule:
+    // write the words, then draw the cloud around them). Width grows with
+    // message length, height with the real wrapped line count, so the
+    // full text always shows — truncation is impossible by construction.
+    private var curBubbleW = 0
+    private var curBubbleH = 0
+    private fun bubbleWidth() = if (curBubbleW > 0) curBubbleW else ui.dp(168)
     private fun bubbleHeight(question: Boolean) =
-        ui.dp(when { ui.elderly && question -> 142; ui.elderly -> 118; question -> 128; else -> 104 })
+        if (curBubbleH > 0) curBubbleH else ui.dp(if (question) 128 else 104)
+
+    private fun measureBubble(msg: String, question: Boolean) {
+        val elderly = ui.elderly
+        val maxW = ui.dp(if (elderly) 216 else 198)
+        val minW = ui.dp(if (elderly) 150 else 136)
+        // ~2.1 dp per Arabic char at 12.5sp; hearts reserve ~34dp,
+        // cloud padding ~36dp. Aim for at most 3 comfortable lines.
+        val want = ui.dp(74 + (msg.length * 2.0f).toInt())
+        val w = want.coerceIn(minW, maxW)
+        val textW = (w - ui.dp(if (elderly) 84 else 74)).coerceAtLeast(ui.dp(70))
+        val paint = android.graphics.Paint()
+        paint.textSize = (if (elderly) 15f else 12.5f) *
+            a.resources.displayMetrics.scaledDensity
+        paint.typeface = ui.bodyFace
+        val layout = android.text.StaticLayout.Builder
+            .obtain(msg, 0, msg.length, paint, textW)
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, 1.05f)
+            .setIncludePad(false)
+            .build()
+        val lineH = (if (elderly) 19 else 16)
+        val textH = ui.dp(layout.lineCount * lineH)
+        var h = textH + ui.dp(if (elderly) 44 else 38)
+        if (question) h += ui.dp(if (elderly) 44 else 38)
+        curBubbleW = w
+        curBubbleH = h.coerceIn(ui.dp(76), ui.dp(if (elderly) 176 else 156))
+    }
 
     private fun build() {
         root.removeAllViews()
@@ -443,8 +476,8 @@ class CompanionOverlay(private val a: MainActivity) {
         // Safe inner zone: text, hearts and chips live entirely
         // inside this padding, inside the fixed-size cloud.
         bb.setPadding(
-            ui.dp(if (elderly) 26 else 22), ui.dp(if (elderly) 20 else 16),
-            ui.dp(if (elderly) 26 else 22), ui.dp(if (elderly) 18 else 14)
+            ui.dp(if (elderly) 22 else 18), ui.dp(if (elderly) 20 else 16),
+            ui.dp(if (elderly) 22 else 18), ui.dp(if (elderly) 18 else 14)
         )
         val msgRow = LinearLayout(a)
         msgRow.orientation = LinearLayout.HORIZONTAL
@@ -460,8 +493,8 @@ class CompanionOverlay(private val a: MainActivity) {
         bt.typeface = ui.bodyFace
         bt.setTextColor(Color.parseColor("#16213A"))
         bt.gravity = Gravity.CENTER
-        bt.maxLines = 3
-        bt.ellipsize = android.text.TextUtils.TruncateAt.END
+        bt.maxLines = 6
+        bt.ellipsize = null // full text always; bubble is measured to fit
         bt.includeFontPadding = false
         bt.setLineSpacing(0f, 1.05f)
         val btLp = LinearLayout.LayoutParams(
@@ -649,24 +682,33 @@ class CompanionOverlay(private val a: MainActivity) {
         val margin = ui.dp(6).toFloat()
         // Forbidden zone: the prayer card / countdown on the home tab.
         // The cloud must never sit on it.
-        val fL = root.width * 0.04f; val fR = root.width * 0.96f
-        val fT = 0f; val fB = if (currentTab == 0) root.height * 0.40f else 0f
+        // Forbidden zones on home: prayer name/time/countdown band and
+        // the chips + calendar-button band. The decorative sky/mosque
+        // band between them is the safe speaking stage.
+        val zones = if (currentTab == 0) listOf(
+            floatArrayOf(0f, 0f, root.width.toFloat(), root.height * 0.265f),
+            floatArrayOf(0f, root.height * 0.405f, root.width.toFloat(), root.height * 0.60f)
+        ) else emptyList()
         fun overlap(x: Float, y: Float): Float {
-            val ox = maxOf(0f, minOf(x + bw, fR) - maxOf(x, fL))
-            val oy = maxOf(0f, minOf(y + bh, fB) - maxOf(y, fT))
-            return ox * oy
+            var total = 0f
+            for (z in zones) {
+                val ox = maxOf(0f, minOf(x + bw, z[2]) - maxOf(x, z[0]))
+                val oy = maxOf(0f, minOf(y + bh, z[3]) - maxOf(y, z[1]))
+                total += ox * oy
+            }
+            return total
         }
-        // Candidates beside / below / above the companion, clamped on
-        // screen; pick the one with zero forbidden overlap, nearest head.
+        // Candidates ONLY beside / below / above the companion — the
+        // cloud is never detached from it. If every adjacent spot would
+        // cover forbidden content, showThought relocates the companion
+        // first instead of exiling the bubble across the screen.
         val raw = listOf(
             (av.translationX + size + gap) to (avCy - bh / 2f),
             (av.translationX - gap - bw) to (avCy - bh / 2f),
             (avCx - bw / 2f) to (av.translationY + size + gap),
-            (avCx - bw / 2f) to (av.translationY - gap - bh),
-            margin to (root.height * 0.44f),
-            (root.width - bw - margin) to (root.height * 0.44f)
+            (avCx - bw / 2f) to (av.translationY - gap - bh)
         )
-        var bestX = margin; var bestY = root.height * 0.44f
+        var bestX = raw[0].first; var bestY = raw[0].second
         var bestScore = Float.MAX_VALUE
         for ((cx, cy) in raw) {
             val x = cx.coerceIn(margin, maxOf(margin, root.width - bw - margin))
@@ -923,7 +965,7 @@ class CompanionOverlay(private val a: MainActivity) {
                 .putLong("last_greet", now).apply()
             hop(spin = true)
             val msg = "أهلًا بيك، أنا " + CompanionPrefs.name(a) +
-                " رفيقك في يقين. هتجول حواليك وأشجعك وأفكرك بالصلاة والورد، دوس عليّا أي وقت"
+                " رفيقك في يقين، دوس عليّا أي وقت"
             showThought(msg, CompanionMood.CELEBRATE, null)
             CompanionMemory.recordSpoke(a, "welcome")
             if (!quietHours()) Sfx.companionGreet(a)
@@ -1182,25 +1224,34 @@ class CompanionOverlay(private val a: MainActivity) {
         // the cloud grows out of its head there, covering nothing.
         val av0 = avatar
         if (av0 != null && root.width > 0 && !speechRelocating &&
-            !reduceMotion && bubbleWrap?.visibility != View.VISIBLE
+            bubbleWrap?.visibility != View.VISIBLE &&
+            CompanionPrefs.roamEnabled(a)
         ) {
-            val cx = av0.translationX + avatarSize() / 2f
-            val centralTop = currentTab == 0 &&
-                av0.translationY < root.height * 0.36f
-            if (centralTop) {
+            // Safe speaking stage: companion at a side edge, cloud beside
+            // it over decorative space — never over countdown, chips,
+            // calendar button or nav, and never detached from its head.
+            val stageY = root.height * (if (currentTab == 0) 0.285f else 0.30f)
+            val atEdge = av0.translationX < root.width * 0.16f ||
+                av0.translationX > root.width * 0.68f
+            val inStage = atEdge &&
+                av0.translationY > root.height * 0.20f &&
+                av0.translationY < root.height * 0.42f
+            if (!inStage) {
                 speechRelocating = true
+                val cx = av0.translationX + avatarSize() / 2f
                 val toLeft = cx <= root.width / 2f
                 moveTo(
                     if (toLeft) ui.dp(4).toFloat() else maxX() - ui.dp(4),
-                    maxY() * 0.46f, instant = false, spin = false
+                    stageY, instant = reduceMotion, spin = false
                 )
                 handler.postDelayed({
                     speechRelocating = false
                     showThought(msg, mood, question)
-                }, 850)
+                }, if (reduceMotion) 60 else 780)
                 return
             }
         }
+        measureBubble(msg, question != null)
         val wrap = bubbleWrap ?: return
         // pastel cloud + matching thought dots, rotating by mood
         val cloudColor = pastelFor(mood)
@@ -1396,11 +1447,16 @@ class CompanionOverlay(private val a: MainActivity) {
         cheer.post {
             val size = avatarSize().toFloat()
             val cx = av.translationX + size / 2f
-            var x = cx - cheer.width / 2f
+            // Beside the companion toward screen centre, level with it —
+            // attached to it, never floating over the countdown.
+            var x = if (cx <= root.width / 2f)
+                av.translationX + size + ui.dp(14)
+            else av.translationX - cheer.width - ui.dp(14)
             x = x.coerceIn(ui.dp(6).toFloat(),
                 maxOf(ui.dp(6).toFloat(), (root.width - cheer.width - ui.dp(6)).toFloat()))
-            var y = av.translationY - cheer.height - ui.dp(10)
-            if (y < ui.dp(6)) y = av.translationY + size + ui.dp(10)
+            var y = av.translationY + size / 2f - cheer.height / 2f
+            y = y.coerceIn(ui.dp(6).toFloat(),
+                maxOf(ui.dp(6).toFloat(), (root.height - cheer.height - ui.dp(92)).toFloat()))
             cheer.translationX = x; cheer.translationY = y
             cheer.animate().alpha(1f).scaleX(1f).scaleY(1f)
                 .setDuration(260)

@@ -128,8 +128,18 @@ object CompanionPage {
                 val usualText = if (usual >= 0)
                     "اتعلم إن وردك بيكمل حوالين الساعة " + usual
                 else "لسه بيتعلم وقت وردك المعتاد"
+                val days = CompanionMemory.activeDays(a)
+                val bond = when {
+                    days >= 60 -> "رفيق عمر 💜"
+                    days >= 30 -> "صاحب جدع 💙"
+                    days >= 14 -> "صديق قريب 💚"
+                    days >= 7 -> "بدأنا نتعود على بعض 💛"
+                    days >= 3 -> "لسه بنتعرف 🧡"
+                    else -> "أول أيامنا سوا ❤️"
+                }
                 b.addView(ui.note(
-                    "معاك من " + CompanionMemory.activeDays(a) + " يوم. " + usualText + "."
+                    "رابطتكم: " + bond + " — معاك من " + days + " يوم. " +
+                        usualText + ". مفيش عقاب على يوم فات، بنكمل من مكاننا."
                 ), ui.lp(6))
                 val mute = ui.btn("اسكت النهارده", 1)
                 mute.setOnClickListener {
