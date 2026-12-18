@@ -159,6 +159,8 @@ class CompanionOverlay(private val a: MainActivity) {
     private var bubbleAbove = false
     private var bubbleOnRight = true
     private var speechRelocating = false
+    @Volatile private var foreground = false
+    private var welcomedOnce = false
     private var wanderCount = 0
     private var tapStreak = 0
     private var lastTapMs = 0L
@@ -182,7 +184,8 @@ class CompanionOverlay(private val a: MainActivity) {
      *  actually seen (brain throttles to a cheerful, non-nagging rhythm). */
     private val speakTick = object : Runnable {
         override fun run() {
-            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow &&
+            if (foreground && CompanionPrefs.enabled(a) &&
+                root.isAttachedToWindow &&
                 bubbleWrap?.visibility != View.VISIBLE
             ) refresh(userTapped = false)
             handler.postDelayed(this, 3 * 60_000L + rnd.nextLong(2 * 60_000L))
@@ -197,7 +200,7 @@ class CompanionOverlay(private val a: MainActivity) {
      *  counting itself (not only after), throttled so it never nags. */
     private val countTick = object : Runnable {
         override fun run() {
-            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow) {
+            if (foreground && CompanionPrefs.enabled(a) && root.isAttachedToWindow) {
                 val today = Stats.today(a)
                 if (lastSeenCount < 0) {
                     lastSeenCount = today; countAtLastCheer = today
@@ -240,7 +243,8 @@ class CompanionOverlay(private val a: MainActivity) {
     private val ambientQueue = mutableListOf<CompanionAnim>()
     private val ambientTick = object : Runnable {
         override fun run() {
-            if (CompanionPrefs.enabled(a) && root.isAttachedToWindow &&
+            if (foreground && CompanionPrefs.enabled(a) &&
+                root.isAttachedToWindow &&
                 !quietHours() && !reduceMotion &&
                 moveAnim?.isRunning != true
             ) {
@@ -269,11 +273,39 @@ class CompanionOverlay(private val a: MainActivity) {
         root.isClickable = false
         root.isFocusable = false
         build()
+        // Ticks start only in onForeground(): outside the app the
+        // companion is completely silent and still.
+    }
+
+    /** App came to the foreground: companion wakes up. */
+    fun onForeground() {
+        foreground = true
+        Sfx.setForeground(true)
+        handler.removeCallbacksAndMessages(null)
         handler.postDelayed(wanderTick, 12_000)
         handler.postDelayed(countTick, 6_000)
         handler.postDelayed(ambientTick, 2_500)
         handler.postDelayed(speakTick, 20_000)
-        handler.postDelayed({ welcomeIfNeeded() }, 900)
+        if (!welcomedOnce) {
+            welcomedOnce = true
+            handler.postDelayed({ if (foreground) welcomeIfNeeded() }, 900)
+        }
+    }
+
+    /** App left the foreground: stop ALL companion sound, animation,
+     *  roaming and periodic checks immediately. Adhan/reminder are
+     *  separate services and keep working as intended. */
+    fun onBackground() {
+        foreground = false
+        Sfx.setForeground(false) // stops + releases every AudioTrack
+        handler.removeCallbacksAndMessages(null)
+        moveAnim?.cancel()
+        animAnimator?.cancel()
+        animRunning = false
+        speechRelocating = false
+        avatar?.animate()?.cancel()
+        bubbleWrap?.visibility = View.GONE
+        bubbleShownAt = 0L
     }
 
     private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
@@ -507,6 +539,7 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     private fun maybeWander() {
+        if (!foreground) return
         if (!CompanionPrefs.enabled(a) || !CompanionPrefs.roamEnabled(a)) return
         if (bubbleWrap?.visibility == View.VISIBLE) return
         if (root.width == 0 || !root.isAttachedToWindow) return
@@ -882,7 +915,7 @@ class CompanionOverlay(private val a: MainActivity) {
      *  cartoon sound. Smooth return to rest; respects reduce-motion. */
     fun playAnim(anim: CompanionAnim) {
         val av = avatar ?: return
-        if (reduceMotion) return
+        if (!foreground || reduceMotion) return
         animAnimator?.cancel() // a new animation always takes over
         if (!quietHours() && !CompanionPrefs.mutedToday(a))
             Sfx.companionAnim(a, anim.name.lowercase())
@@ -968,6 +1001,7 @@ class CompanionOverlay(private val a: MainActivity) {
     private fun showThought(
         msg: String, mood: CompanionMood, question: CompanionContent.Question?
     ) {
+        if (!foreground) return // never speak outside the app
         // If the companion is sitting top-centre (over the prayer
         // card), it first drifts to a safe side edge, then speaks —
         // the cloud grows out of its head there, covering nothing.

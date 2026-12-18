@@ -117,11 +117,24 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        companion?.onForeground()
         companion?.refresh(userTapped = false)
         val t = usageText
         if (t != null) t.text = usageStatus()
         val h = homeHook
         if (h != null) h()
+    }
+
+    override fun onPause() {
+        // Companion goes completely silent/still outside the app;
+        // adhan and voice reminder services are unaffected.
+        companion?.onBackground()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        companion?.onBackground()
+        super.onStop()
     }
 
     @Suppress("DEPRECATION")

@@ -37,6 +37,32 @@ object Sfx {
     private val lastVariant = HashMap<String, Int>()
     private val handler = Handler(Looper.getMainLooper())
 
+    /** Companion sounds exist ONLY while the app is in the foreground.
+     *  Leaving the app silences the companion instantly and completely;
+     *  the adhan and voice reminder are separate services and are
+     *  never touched by this. */
+    @Volatile private var foreground = false
+    private val activeTracks =
+        java.util.Collections.synchronizedSet(mutableSetOf<AudioTrack>())
+
+    fun setForeground(fg: Boolean) {
+        foreground = fg
+        if (!fg) stopAll()
+    }
+
+    /** Stop every companion sound right now and release its AudioTrack. */
+    fun stopAll() {
+        handler.removeCallbacksAndMessages(null)
+        val tracks = synchronized(activeTracks) { activeTracks.toList() }
+        for (t in tracks) {
+            try { t.pause() } catch (_: Exception) { }
+            try { t.flush() } catch (_: Exception) { }
+            try { t.stop() } catch (_: Exception) { }
+            try { t.release() } catch (_: Exception) { }
+        }
+        synchronized(activeTracks) { activeTracks.clear() }
+    }
+
     private fun penta(step: Int): Double {
         val base = doubleArrayOf(261.63, 293.66, 329.63, 392.0, 440.0)
         val oct = Math.floorDiv(step, 5)
@@ -229,6 +255,7 @@ object Sfx {
     // ---------- engine ----------
 
     private fun play(c: Context, chirps: List<Chirp>, amp: Float) {
+        if (!foreground) return // companion is silent outside the app
         if (!CompanionPrefs.soundEnabled(c)) return
         val now = System.currentTimeMillis()
         if (now - lastPlayMs < 55) return
@@ -243,7 +270,8 @@ object Sfx {
 
     /** Schedule a sound to land exactly on an animation moment. */
     fun delayed(delayMs: Long, block: () -> Unit) {
-        handler.postDelayed(block, delayMs)
+        if (!foreground) return
+        handler.postDelayed({ if (foreground) block() }, delayMs)
     }
 
     private fun render(chirps: List<Chirp>, amp: Float) {
@@ -294,10 +322,18 @@ object Sfx {
             .setBufferSizeInBytes(buf.size * 2)
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
-        track.write(buf, 0, buf.size)
-        track.play()
-        Thread.sleep(totalMs.toLong() + 60)
-        track.stop()
-        track.release()
+        if (!foreground) { track.release(); return }
+        activeTracks.add(track)
+        try {
+            track.write(buf, 0, buf.size)
+            if (!foreground) return
+            track.play()
+            Thread.sleep(totalMs.toLong() + 60)
+        } catch (_: Exception) {
+        } finally {
+            activeTracks.remove(track)
+            try { track.stop() } catch (_: Exception) { }
+            try { track.release() } catch (_: Exception) { }
+        }
     }
 }
