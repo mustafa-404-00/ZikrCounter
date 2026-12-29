@@ -136,6 +136,17 @@ class Ui(private val a: Activity) {
         return box
     }
 
+    /** One unified surface for every home card below the adhan hero:
+        the selected theme palette, nothing card-specific. */
+    fun homeCard(): LinearLayout {
+        val l = LinearLayout(a)
+        l.orientation = LinearLayout.VERTICAL
+        l.background = round(pal.card, 28)
+        l.elevation = dp(3).toFloat()
+        l.setPadding(dp(18), dp(16), dp(18), dp(16))
+        return l
+    }
+
     fun card(): LinearLayout {
         val l = LinearLayout(a)
         l.orientation = LinearLayout.VERTICAL

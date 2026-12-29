@@ -83,6 +83,7 @@ object SettingsPage {
                     ), ui.lp(8)
                 )
                 b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, false), ui.lp(16))
+                b.addView(ui.note("اختيارك هنا ينعكس على كل كروت الصفحة الرئيسية تحت كارت الأذان بشكل موحد متناسق، وكارت الأذان نفسه ثابت كما هو."), ui.lp(6))
                 val cur = prefs.getInt(Keys.THEME, 0)
                 var row: LinearLayout? = null
                 for (i in Themes.fams.indices) {

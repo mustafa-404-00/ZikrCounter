@@ -12,24 +12,20 @@ object HomePower {
     fun build(a: MainActivity): View {
         val ui = a.ui
         if (a.prefs.getBoolean(Keys.PAUSED, false)) Prefs.setBool(a, Keys.PAUSED, false)
-        val soft = ui.withAlpha(Color.WHITE, 215)
-        val navy = Color.parseColor("#0F2A52")
+        val soft = ui.pal.sub
 
-        val ctl = LinearLayout(a)
+        val ctl = ui.homeCard()
         ctl.orientation = LinearLayout.HORIZONTAL
         ctl.gravity = Gravity.CENTER_VERTICAL
-        ctl.background = SkyDrawable(SkyPhase.now(a), 1, ui.d, ui.dp(28).toFloat())
-        ctl.elevation = ui.dp(3).toFloat()
-        ctl.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
 
         val power = FrameLayout(a)
-        val powerIcon = ui.ic(Icons2.POWER, navy)
+        val powerIcon = ui.ic(Icons2.POWER, ui.pal.onAccent)
         power.addView(powerIcon, FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER))
         ctl.addView(power, LinearLayout.LayoutParams(ui.dp(72), ui.dp(72)))
 
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
-        val status = ui.tv("", 22f, Color.WHITE, true)
+        val status = ui.tv("", 22f, ui.pal.text, true)
         val hint = ui.tv("", 13f, soft, false)
         texts.addView(ui.tv("يقين", 13.5f, soft, false))
         texts.addView(status, ui.lp(2))
@@ -42,9 +38,9 @@ object HomePower {
             val on = OverlayService.instance != null
             val bg = GradientDrawable()
             bg.shape = GradientDrawable.OVAL
-            bg.setColor(if (on) Color.WHITE else ui.withAlpha(Color.WHITE, 70))
+            bg.setColor(if (on) ui.pal.accent else ui.pal.chip)
             power.background = bg
-            powerIcon.setTint(if (on) navy else Color.WHITE)
+            powerIcon.setTint(if (on) ui.pal.onAccent else ui.pal.sub)
             status.text = if (on) "الدايرة شغّالة" else "الدايرة متوقفة"
             hint.text = if (on) "اضغط الزر لإيقافها" else "اضغط الزر لتشغيلها فوق التطبيقات"
         }

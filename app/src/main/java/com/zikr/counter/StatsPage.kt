@@ -34,24 +34,13 @@ object StatsPage {
         val best = Stats.best(a)
         val today = Stats.today(a)
 
-        val box = LinearLayout(a)
-        box.orientation = LinearLayout.VERTICAL
-        val warm = if (ui.dark) {
-            intArrayOf(ui.c("#B45309"), ui.c("#9A3412"))
-        } else {
-            intArrayOf(ui.c("#F59E0B"), ui.c("#EA580C"))
-        }
-        val g = GradientDrawable(GradientDrawable.Orientation.TL_BR, warm)
-        g.cornerRadius = ui.dp(28).toFloat()
-        box.background = g
-        if (!ui.dark) box.elevation = ui.dp(3).toFloat()
-        box.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18))
+        val box = ui.homeCard()
 
         val top = LinearLayout(a)
         top.orientation = LinearLayout.HORIZONTAL
         top.gravity = Gravity.CENTER_VERTICAL
-        top.addView(ui.ic(Icons2.FLAME, ui.c("#FFF3C4")), LinearLayout.LayoutParams(ui.dp(58), ui.dp(58)))
-        val num = ui.tv(st.toString(), 50f, Color.WHITE, true)
+        top.addView(ui.ic(Icons2.FLAME, ui.pal.accent), LinearLayout.LayoutParams(ui.dp(58), ui.dp(58)))
+        val num = ui.tv(st.toString(), 50f, ui.pal.text, true)
         val np = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
@@ -59,20 +48,20 @@ object StatsPage {
         top.addView(num, np)
         val side = LinearLayout(a)
         side.orientation = LinearLayout.VERTICAL
-        side.addView(ui.tv("يوم متواصل", 18f, Color.WHITE, true))
-        side.addView(ui.tv(streakMsg(st, min), 13f, Color.argb(235, 255, 255, 255), false))
+        side.addView(ui.tv("يوم متواصل", 18f, ui.pal.text, true))
+        side.addView(ui.tv(streakMsg(st, min), 13f, ui.pal.sub, false))
         val sp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         sp.marginStart = ui.dp(12)
         top.addView(side, sp)
         box.addView(top)
 
         val status = if (today >= min) "✅ كمّلت وردك النهارده" else "فاضل " + (min - today) + " عدّة النهارده"
-        box.addView(ui.tv(status, 14.5f, Color.WHITE, false), ui.lp(12))
+        box.addView(ui.tv(status, 14.5f, ui.pal.text, false), ui.lp(12))
 
         val done = BooleanArray(7) { i -> Stats.day(a, 6 - i) >= min }
         val strip = WeekStrip(
-            a, done, Stats.labels(7), Color.WHITE, Color.argb(70, 255, 255, 255),
-            Color.WHITE, Color.WHITE, ui.c("#EA580C"), ui.bodyFace
+            a, done, Stats.labels(7), ui.pal.accent, ui.pal.chip,
+            ui.pal.accent, ui.pal.sub, ui.pal.onAccent, ui.bodyFace
         )
         box.addView(strip, ui.lp(12, ui.dp(72)))
 
@@ -86,14 +75,14 @@ object StatsPage {
         }
         val frac = if (st >= next) 1f else st.toFloat() / next
         box.addView(
-            LineBar(a, frac, Color.argb(80, 255, 255, 255), Color.WHITE),
+            LineBar(a, frac, ui.pal.chip, ui.pal.text),
             ui.lp(6, ui.dp(10))
         )
         val left = if (next > st) next - st else 0
         box.addView(
             ui.tv(
                 "الهدف التالي: " + next + " يوم  (باقي " + left + ")   •   أطول سلسلة: " + best,
-                12.5f, Color.argb(235, 255, 255, 255), false
+                12.5f, ui.pal.sub, false
             ),
             ui.lp(8)
         )
