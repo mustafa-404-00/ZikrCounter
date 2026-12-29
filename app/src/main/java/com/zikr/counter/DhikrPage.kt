@@ -180,13 +180,13 @@ object SoundPage {
         }
         stopPreview()
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الذكر الصوتي", "يشتغل لوحده في الخلفية حتى لو الدايرة مقفولة"))
+        root.addView(ui.pageTitle("الذكر الصوتي", "أساسه الصلاة على النبي ﷺ، بتسجيل صوتي يذكّرك بيها في الخلفية"))
 
         // ------------------------------------------------ the one switch
         root.addView(
-            ui.group(Icons.WAVE, "تشغيل الذكر", "تشغيل التذكير الصوتي وإيقافه", true) { b ->
+            ui.group(Icons.WAVE, "تشغيل الذكر", "تسجيل صوتي للصلاة على النبي ﷺ", true) { b ->
                 ui.addSwitch(
-                    b, "الذكر الصوتي", "يشتغل في الخلفية حسب إعدادات التكرار",
+                    b, "الصلاة على النبي ﷺ", "تشتغل في الخلفية حسب إعدادات التكرار",
                     prefs.getBoolean(Keys.R_ON, false)
                 ) { v ->
                     if (v && Sounds.list(a).isEmpty()) {

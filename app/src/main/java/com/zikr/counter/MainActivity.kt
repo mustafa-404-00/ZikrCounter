@@ -359,9 +359,9 @@ class MainActivity : Activity() {
         box.orientation = LinearLayout.VERTICAL
         box.gravity = Gravity.CENTER
         val top = if (ui.dark) solid(pal.bg)
-            else android.graphics.Color.parseColor("#0B2E25")
+            else android.graphics.Color.parseColor("#3B2416")
         val bottom = if (ui.dark) solid(pal.preview)
-            else android.graphics.Color.parseColor("#0E4636")
+            else android.graphics.Color.parseColor("#140B06")
         val g = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
             intArrayOf(top, bottom)
@@ -411,7 +411,7 @@ class MainActivity : Activity() {
         box.addView(line, llp)
         val tag = ui.tv(
             "رفيقك اليومي للذكر والصلاة", 15f,
-            if (ui.dark) pal.sub else android.graphics.Color.parseColor("#CDE8DC"),
+            if (ui.dark) pal.sub else android.graphics.Color.parseColor("#E8D9C4"),
             false
         )
         tag.gravity = Gravity.CENTER

@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
 
@@ -198,10 +199,20 @@ object SettingsPage {
                 )
                 tg.cornerRadius = ui.dp(18).toFloat()
                 tile.background = tg
-                tile.addView(
-                    ui.ic(Icons2.MOON, ui.pal.onAccent),
-                    FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER)
-                )
+                val iconId = a.resources.getIdentifier("yaqeen_icon", "mipmap", a.packageName)
+                if (iconId != 0) {
+                    val iv = ImageView(a)
+                    iv.setImageResource(iconId)
+                    tile.addView(
+                        iv,
+                        FrameLayout.LayoutParams(ui.dp(58), ui.dp(58), Gravity.CENTER)
+                    )
+                } else {
+                    tile.addView(
+                        ui.ic(Icons2.MOON, ui.pal.onAccent),
+                        FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER)
+                    )
+                }
                 head.addView(tile, LinearLayout.LayoutParams(ui.dp(58), ui.dp(58)))
                 val titles = LinearLayout(a)
                 titles.orientation = LinearLayout.VERTICAL
@@ -222,7 +233,8 @@ object SettingsPage {
                     ui.tv(
                         "يقين يجمع لك مواقيت الصلاة والأذان، وأذكار الصباح والمساء، " +
                             "ودايرة عدّ عائمة أنيقة تظهر فوق تطبيقاتك وتحسب أذكارك بلمسة واحدة، " +
-                            "مع أهداف وسلسلة يومية وإحصائيات تحفّزك على المداومة، وتذكير صوتي بملفاتك الخاصة. " +
+                            "مع أهداف وسلسلة يومية وإحصائيات تحفّزك على المداومة، وذكر أساسه الصلاة على النبي ﷺ " +
+                            "بتسجيل صوتي للصلاة على النبي يذكّرك بيها على مدار اليوم. " +
                             "وكل ده بثيمات حية بتتفاعل مع وقتك وذكرك.",
                         14.5f, ui.pal.text, false
                     ),
@@ -230,7 +242,8 @@ object SettingsPage {
                 )
 
                 b.addView(feature(a, Icons2.MOON, "مواقيت صلاة وأذان وتاريخ هجري"), ui.lp(16))
-                b.addView(feature(a, Icons.WAVE, "أذكار صباح ومساء وأذكار تضيفها بنفسك"), ui.lp(10))
+                b.addView(feature(a, Icons.WAVE, "ذكر أساسه الصلاة على النبي ﷺ بتسجيل صوتي"), ui.lp(10))
+                b.addView(feature(a, Icons2.MOON, "أذكار صباح ومساء وأذكار تضيفها بنفسك"), ui.lp(10))
                 b.addView(feature(a, Icons.TARGET, "دايرة عائمة قابلة للتخصيص بالكامل"), ui.lp(10))
                 b.addView(feature(a, Icons2.FLAME, "أهداف وسلسلة يومية وإحصائيات تفصيلية"), ui.lp(10))
                 b.addView(feature(a, Icons.DROP, "ثيمات حية، أولها سماء الصلاة"), ui.lp(10))
