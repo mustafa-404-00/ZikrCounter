@@ -84,9 +84,9 @@ tasks.register('publishApk') {
             run(['git', '-C', wt.path, 'add', 'yaqeen.apk'])
             run(['git', '-C', wt.path, 'commit', '-m', 'APK ' + System.getenv('GITHUB_RUN_NUMBER')])
             run(['git', '-C', wt.path, 'push', 'origin', 'HEAD:yaqeen-apk'])
-            println 'publishApk: done'
+            println '::warning::publishApk done'
         } catch (Throwable e) {
-            println 'publishApk skipped: ' + e.message
+            println '::warning::publishApk skipped: ' + e.message
         }
     }
 }
