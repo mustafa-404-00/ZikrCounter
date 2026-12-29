@@ -33,11 +33,19 @@ import kotlin.random.Random
 /**
  * Companion layer over the existing app — the app's signature feature.
  *
- * The companion (exact approved 3D artwork, no frame) roams the interface
- * like a genie while the user browses: curved paths, hops, tilts, an
- * occasional full spin, peeking from edges, drifting right and left, and
- * returning to top-centre when idle or on long press. It can be dragged
- * anywhere and pinned there.
+ * The companion (exact approved 3D artwork, no frame) has a CALM,
+ * organised presence (rebuilt 2026-12-29 after the user reported shaking,
+ * covering the speech text and hiding behind cards):
+ *  - at rest it stands still (CompanionView breathing is a few px, slow);
+ *  - it moves only on a slow schedule, along a shallow calculated path to
+ *    a safe edge spot, fully on screen, never peeking half-out;
+ *  - dance/somersault are rare scheduled moments, not an ambient loop;
+ *  - while speaking it is frozen at a safe speaking stage beside the
+ *    cloud, and the cloud geometry guarantees zero overlap with the
+ *    character, so the text is always fully visible;
+ *  - the whole layer sits above the app content; the cloud sits above
+ *    the character, so words can never be covered.
+ * It can be dragged anywhere and pinned there.
  *
  * Tapping it NEVER opens a panel: a tap is a playful reaction plus speech
  * in a cartoon thought bubble — small dots growing out of the companion
@@ -193,6 +201,10 @@ class CompanionOverlay(private val a: MainActivity) {
     private var bubbleAbove = false
     private var bubbleOnRight = true
     private var speechRelocating = false
+    private var pinned = false          // user dragged it to a spot
+    private var speechReturnHome = false // roam off: return after speaking
+    private var animBaseX = 0f
+    private var animBaseY = 0f
     @Volatile private var foreground = false
     private var welcomedOnce = false
     private var wanderCount = 0
@@ -201,13 +213,6 @@ class CompanionOverlay(private val a: MainActivity) {
     private var moveAnim: ValueAnimator? = null
     private var currentTab = 0
     private val rnd = Random(System.nanoTime())
-    private val LIVELY_ANIMS = setOf(
-        CompanionAnim.DANCE, CompanionAnim.DANCE_TWIST,
-        CompanionAnim.SOMERSAULT, CompanionAnim.SOMERSAULT_REVERSE,
-        CompanionAnim.DIVE_DOWN, CompanionAnim.RISE_UP,
-        CompanionAnim.SIDE_SHUFFLE, CompanionAnim.BOUNCE_DANCE,
-        CompanionAnim.HOP_CELEBRATE, CompanionAnim.HEARTS_JOY
-    )
 
     private val reduceMotion: Boolean = try {
         Settings.Global.getFloat(
@@ -264,7 +269,7 @@ class CompanionOverlay(private val a: MainActivity) {
                             CompanionMood.HAPPY, null
                         )
                         CompanionMemory.recordSpoke(a, key)
-                        hop(spin = crossed33)
+                        // stands still while speaking; no hop into the cloud
                         if (!quietHours()) Sfx.companionHappy(a)
                     }
                     lastSeenCount = today
@@ -277,47 +282,62 @@ class CompanionOverlay(private val a: MainActivity) {
         }
     }
 
-    /** Ambient life: a clearly visible named animation every few
-     *  seconds, cycling through ALL 42 animations in shuffled order
-     *  (no repeats until the cycle ends), even while the thought
-     *  bubble is showing, so the companion always feels alive. */
-    private val ambientQueue = mutableListOf<CompanionAnim>()
+    /** Ambient life, calm edition: one gentle, silent gesture every
+     *  ~15 seconds (breathing, a small tilt, a blink) — never while the
+     *  speech cloud is showing, never a dance/flip, never a sound. The
+     *  old every-3-seconds cycle through all 42 animations (dance,
+     *  somersault, dive…) is what read as constant shaking. */
+    private val GENTLE_ANIMS = listOf(
+        CompanionAnim.BREATHE, CompanionAnim.TILT_RIGHT, CompanionAnim.BLINK,
+        CompanionAnim.TILT_LEFT, CompanionAnim.THINK_TILT, CompanionAnim.BREATHE,
+        CompanionAnim.GREET_BOW, CompanionAnim.TILT_LEFT, CompanionAnim.BLINK
+    )
+    private var gentleIdx = 0
     private val ambientTick = object : Runnable {
         override fun run() {
             if (foreground && CompanionPrefs.enabled(a) &&
                 root.isAttachedToWindow &&
                 !quietHours() && !reduceMotion &&
-                moveAnim?.isRunning != true
+                bubbleWrap?.visibility != View.VISIBLE &&
+                moveAnim?.isRunning != true && !animRunning
             ) {
-                if (ambientQueue.isEmpty()) {
-                    // Lively moves FIRST so dance/somersault/dive/rise
-                    // are seen in the first minute, not buried in a
-                    // shuffled queue of 42 mostly-subtle animations.
-                    ambientQueue.addAll(listOf(
-                        CompanionAnim.DANCE, CompanionAnim.SOMERSAULT,
-                        CompanionAnim.DIVE_DOWN, CompanionAnim.RISE_UP,
-                        CompanionAnim.DANCE_TWIST, CompanionAnim.BOUNCE_DANCE,
-                        CompanionAnim.SOMERSAULT_REVERSE,
-                        CompanionAnim.SIDE_SHUFFLE, CompanionAnim.HOP_CELEBRATE,
-                        CompanionAnim.HEARTS_JOY
-                    ).shuffled(rnd))
-                    ambientQueue.addAll(
-                        CompanionAnim.values().filter { it !in LIVELY_ANIMS }
-                            .shuffled(rnd))
-                    ambientQueue.addAll(LIVELY_ANIMS.shuffled(rnd))
-                }
-                val next = ambientQueue.removeAt(0)
-                playAnim(next)
-                if (next in LIVELY_ANIMS) showCheerWord()
+                playAnim(GENTLE_ANIMS[gentleIdx % GENTLE_ANIMS.size], sound = false)
+                gentleIdx++
             }
-            handler.postDelayed(this, 2_800 + rnd.nextLong(1_400))
+            handler.postDelayed(this, 13_000 + rnd.nextLong(6_000))
+        }
+    }
+
+    /** Lively moments are rare and calculated: one dance or somersault
+     *  roughly every two minutes, only when not speaking/quiet/muted,
+     *  with its two-word cheer beside it. */
+    private val LIVELY_CYCLE = listOf(
+        CompanionAnim.DANCE, CompanionAnim.SOMERSAULT,
+        CompanionAnim.DANCE_TWIST, CompanionAnim.BOUNCE_DANCE,
+        CompanionAnim.SOMERSAULT_REVERSE, CompanionAnim.HOP_CELEBRATE
+    )
+    private var livelyIdx = 0
+    private val livelyTick = object : Runnable {
+        override fun run() {
+            if (foreground && CompanionPrefs.enabled(a) &&
+                root.isAttachedToWindow &&
+                !quietHours() && !reduceMotion &&
+                !CompanionPrefs.mutedToday(a) &&
+                bubbleWrap?.visibility != View.VISIBLE &&
+                moveAnim?.isRunning != true && !animRunning
+            ) {
+                playAnim(LIVELY_CYCLE[livelyIdx % LIVELY_CYCLE.size])
+                livelyIdx++
+                showCheerWord()
+            }
+            handler.postDelayed(this, 95_000 + rnd.nextLong(45_000))
         }
     }
 
     private val wanderTick = object : Runnable {
         override fun run() {
             maybeWander()
-            handler.postDelayed(this, 15_000 + rnd.nextLong(9_000))
+            handler.postDelayed(this, 38_000 + rnd.nextLong(18_000))
         }
     }
 
@@ -337,9 +357,11 @@ class CompanionOverlay(private val a: MainActivity) {
         foreground = true
         Sfx.setForeground(true)
         handler.removeCallbacksAndMessages(null)
-        handler.postDelayed(wanderTick, 12_000)
+        root.bringToFront()
+        handler.postDelayed(wanderTick, 30_000)
         handler.postDelayed(countTick, 6_000)
-        handler.postDelayed(ambientTick, 1_200)
+        handler.postDelayed(ambientTick, 9_000)
+        handler.postDelayed(livelyTick, 55_000)
         scheduleShowcase()
         handler.postDelayed(speakTick, 45_000)
         if (!welcomedOnce) {
@@ -351,33 +373,21 @@ class CompanionOverlay(private val a: MainActivity) {
 
     private var lastShowcaseMs = 0L
 
-    /** First-minute presence: within ~55s of opening the app the user
-     *  actually SEES dance, somersault, dive, rise, two-word cheers and
-     *  a varied library message — not buried behind the 12-minute
-     *  cooldown / daily cap that made the content invisible. Respects
-     *  mute and quiet hours; at most once per 25 minutes. */
+    /** First presence, calm edition: after settling in, ONE dance with
+     *  its cheer, then ONE library message — no barrage of flips/dives.
+     *  Respects mute and quiet hours; at most once per 25 minutes. */
     private fun scheduleShowcase() {
         val now = System.currentTimeMillis()
         if (now - lastShowcaseMs < 25 * 60_000L) return
         if (CompanionPrefs.mutedToday(a) || quietHours()) return
         lastShowcaseMs = now
-        val steps = listOf(
-            1_500L to CompanionAnim.DANCE,
-            7_000L to CompanionAnim.SOMERSAULT,
-            14_000L to CompanionAnim.DIVE_DOWN,
-            20_000L to CompanionAnim.RISE_UP,
-            38_000L to CompanionAnim.BOUNCE_DANCE,
-            50_000L to CompanionAnim.SOMERSAULT_REVERSE
-        )
-        for ((delay, anim) in steps) {
-            handler.postDelayed({
-                if (foreground && CompanionPrefs.enabled(a) &&
-                    !quietHours() && !CompanionPrefs.mutedToday(a) &&
-                    bubbleWrap?.visibility != View.VISIBLE &&
-                    moveAnim?.isRunning != true
-                ) { playAnim(anim); showCheerWord() }
-            }, delay)
-        }
+        handler.postDelayed({
+            if (foreground && CompanionPrefs.enabled(a) &&
+                !quietHours() && !CompanionPrefs.mutedToday(a) &&
+                bubbleWrap?.visibility != View.VISIBLE &&
+                moveAnim?.isRunning != true && !animRunning
+            ) { playAnim(CompanionAnim.DANCE); showCheerWord() }
+        }, 20_000)
         handler.postDelayed({
             if (foreground && CompanionPrefs.enabled(a) &&
                 !quietHours() && !CompanionPrefs.mutedToday(a) &&
@@ -393,7 +403,7 @@ class CompanionOverlay(private val a: MainActivity) {
                     CompanionMood.HAPPY, null)
                 CompanionMemory.recordSpoke(a, key)
             }
-        }, 27_000)
+        }, 45_000)
     }
 
     /** App left the foreground: stop ALL companion sound, animation,
@@ -404,10 +414,11 @@ class CompanionOverlay(private val a: MainActivity) {
         Sfx.setForeground(false) // stops + releases every AudioTrack
         handler.removeCallbacksAndMessages(null)
         moveAnim?.cancel()
-        animAnimator?.cancel()
-        animRunning = false
+        cancelGesture()
         speechRelocating = false
         avatar?.animate()?.cancel()
+        avatar?.still = false
+        speechReturnHome = false
         bubbleWrap?.visibility = View.GONE
         cheerView?.visibility = View.GONE
         bubbleShownAt = 0L
@@ -425,31 +436,51 @@ class CompanionOverlay(private val a: MainActivity) {
     private fun bubbleHeight(question: Boolean) =
         if (curBubbleH > 0) curBubbleH else ui.dp(if (question) 128 else 104)
 
+    // Cloud inner geometry, shared by measuring and building so the
+    // measured size is exactly the drawn size: side padding keeps text
+    // inside the cloud puffs, hearts reserve a fixed column beside it.
+    private fun bubblePadX() = ui.dp(if (ui.elderly) 24 else 21)
+    private fun bubblePadTop() = ui.dp(if (ui.elderly) 20 else 17)
+    private fun bubblePadBottom() = ui.dp(if (ui.elderly) 18 else 15)
+    private fun heartsW() = ui.dp(if (ui.elderly) 34 else 30)
+    private fun bubbleTextSp() = if (ui.elderly) 16.5f else 14f
+
     private fun measureBubble(msg: String, question: Boolean) {
         val elderly = ui.elderly
-        val maxW = ui.dp(if (elderly) 216 else 198)
-        val minW = ui.dp(if (elderly) 150 else 136)
-        // ~2.1 dp per Arabic char at 12.5sp; hearts reserve ~34dp,
-        // cloud padding ~36dp. Aim for at most 3 comfortable lines.
-        val want = ui.dp(74 + (msg.length * 2.0f).toInt())
-        val w = want.coerceIn(minW, maxW)
-        val textW = (w - ui.dp(if (elderly) 84 else 74)).coerceAtLeast(ui.dp(70))
+        // The cloud must fit BESIDE the character at the speaking stage:
+        // screen - avatar - dot gap - margins. Never wider than that,
+        // so side placement never has to clamp over the character.
+        val fitBeside = if (root.width > 0)
+            root.width - avatarSize() - ui.dp(26) - ui.dp(14)
+        else ui.dp(228)
+        val maxW = minOf(ui.dp(if (elderly) 238 else 228), fitBeside)
+            .coerceAtLeast(ui.dp(150))
+        val minW = ui.dp(if (elderly) 164 else 152)
+        val chrome = bubblePadX() * 2 + heartsW() + ui.dp(5)
         val paint = android.text.TextPaint()
-        paint.textSize = (if (elderly) 15f else 12.5f) *
-            a.resources.displayMetrics.scaledDensity
-        paint.typeface = ui.bodyFace
-        val layout = android.text.StaticLayout.Builder
-            .obtain(msg, 0, msg.length, paint, textW)
+        paint.textSize = bubbleTextSp() * a.resources.displayMetrics.scaledDensity
+        paint.typeface = android.graphics.Typeface.create(
+            ui.bodyFace, android.graphics.Typeface.BOLD)
+        fun layoutFor(w: Int) = android.text.StaticLayout.Builder
+            .obtain(msg, 0, msg.length, paint,
+                (w - chrome).coerceAtLeast(ui.dp(72)))
             .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, 1.05f)
+            .setLineSpacing(0f, 1.12f)
             .setIncludePad(false)
             .build()
-        val lineH = (if (elderly) 19 else 16)
-        val textH = ui.dp(layout.lineCount * lineH)
-        var h = textH + ui.dp(if (elderly) 44 else 38)
-        if (question) h += ui.dp(if (elderly) 44 else 38)
+        // Start from a width that suits the message length, then widen
+        // until it reads in at most 4 lines. Height comes from the real
+        // layout height — no cap that could clip a line.
+        var w = ui.dp(118 + (msg.length * 2.6f).toInt()).coerceIn(minW, maxW)
+        var layout = layoutFor(w)
+        while (layout.lineCount > 4 && w < maxW) {
+            w = minOf(maxW, w + ui.dp(18))
+            layout = layoutFor(w)
+        }
+        var h = layout.height + bubblePadTop() + bubblePadBottom()
+        if (question) h += ui.dp(if (elderly) 42 else 38)
         curBubbleW = w
-        curBubbleH = h.coerceIn(ui.dp(76), ui.dp(if (elderly) 176 else 156))
+        curBubbleH = h.coerceAtLeast(ui.dp(if (elderly) 88 else 80))
     }
 
     private fun build() {
@@ -472,31 +503,33 @@ class CompanionOverlay(private val a: MainActivity) {
         bb.orientation = LinearLayout.VERTICAL
         bb.gravity = Gravity.CENTER
         bb.background = CloudDrawable(Color.WHITE)
-        bb.elevation = ui.dp(7).toFloat()
-        // Safe inner zone: text, hearts and chips live entirely
-        // inside this padding, inside the fixed-size cloud.
-        bb.setPadding(
-            ui.dp(if (elderly) 22 else 18), ui.dp(if (elderly) 20 else 16),
-            ui.dp(if (elderly) 22 else 18), ui.dp(if (elderly) 18 else 14)
-        )
+        // The cloud (and its words) always draws ABOVE the character:
+        // even a transient overlap can never cover the text.
+        bb.elevation = ui.dp(22).toFloat()
+        // Safe inner zone: text, hearts and chips live entirely inside
+        // this padding — the same numbers measureBubble() used.
+        bb.setPadding(bubblePadX(), bubblePadTop(), bubblePadX(), bubblePadBottom())
         val msgRow = LinearLayout(a)
         msgRow.orientation = LinearLayout.HORIZONTAL
         msgRow.gravity = Gravity.CENTER
         val hearts = TextView(a)
-        hearts.textSize = if (elderly) 13f else 11.5f
+        hearts.textSize = if (elderly) 13f else 12f
         hearts.gravity = Gravity.CENTER
         hearts.maxLines = 1
         hearts.includeFontPadding = false
-        msgRow.addView(hearts)
+        // fixed column beside the text, exactly as measured
+        msgRow.addView(hearts, LinearLayout.LayoutParams(
+            heartsW(), LinearLayout.LayoutParams.WRAP_CONTENT))
         val bt = TextView(a)
-        bt.textSize = if (elderly) 15f else 12.5f
-        bt.typeface = ui.bodyFace
+        bt.textSize = bubbleTextSp()
+        bt.typeface = android.graphics.Typeface.create(
+            ui.bodyFace, android.graphics.Typeface.BOLD)
         bt.setTextColor(Color.parseColor("#16213A"))
         bt.gravity = Gravity.CENTER
-        bt.maxLines = 6
+        bt.maxLines = 8
         bt.ellipsize = null // full text always; bubble is measured to fit
         bt.includeFontPadding = false
-        bt.setLineSpacing(0f, 1.05f)
+        bt.setLineSpacing(0f, 1.12f)
         val btLp = LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         )
@@ -522,7 +555,7 @@ class CompanionOverlay(private val a: MainActivity) {
         fun dot(dpSize: Int): View {
             val d = View(a)
             d.background = CloudDrawable(Color.WHITE)
-            d.elevation = ui.dp(5).toFloat()
+            d.elevation = ui.dp(21).toFloat()
             wrap.addView(d, FrameLayout.LayoutParams(ui.dp(dpSize), ui.dp(dpSize)))
             return d
         }
@@ -543,6 +576,7 @@ class CompanionOverlay(private val a: MainActivity) {
 
         // ---- avatar (no frame) ----
         val av = CompanionView(a)
+        av.elevation = ui.dp(16).toFloat() // above app cards, below the cloud
         av.character = CompanionPrefs.character(a)
         av.contentDescription = "رفيق يقين: " + CompanionPrefs.name(a)
         attachAvatarTouch(av)
@@ -554,9 +588,10 @@ class CompanionOverlay(private val a: MainActivity) {
         // floating two-word cheer that pops out while it dances/flips
         val cheer = TextView(a)
         cheer.background = CloudDrawable(Color.WHITE)
-        cheer.elevation = ui.dp(6).toFloat()
-        cheer.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12))
-        cheer.textSize = if (elderly) 14f else 12f
+        cheer.elevation = ui.dp(20).toFloat()
+        cheer.setPadding(ui.dp(17), ui.dp(12), ui.dp(17), ui.dp(12))
+        cheer.maxWidth = ui.dp(196)
+        cheer.textSize = if (elderly) 14.5f else 13f
         cheer.typeface = android.graphics.Typeface.create(
             ui.bodyFace, android.graphics.Typeface.BOLD)
         cheer.setTextColor(Color.parseColor("#16213A"))
@@ -593,63 +628,72 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     /**
-     * Curved, natural movement: quadratic-bezier path with a hop arc,
-     * direction tilt, squash on landing and an occasional full spin.
+     * One calm, calculated move: shallow arc to an exact safe spot,
+     * fully on screen (never half-out, never peeking from behind the
+     * edge), slight lean into travel, soft landing, no random spin.
+     * [onDone] fires only when the move truly finishes — speech waits
+     * for it instead of appearing mid-flight over the prayer card.
      */
-    private fun moveTo(x: Float, y: Float, instant: Boolean, spin: Boolean) {
+    private fun moveTo(
+        x: Float, y: Float, instant: Boolean, spin: Boolean,
+        onDone: (() -> Unit)? = null
+    ) {
         val av = avatar ?: return
-        val tx = x.coerceIn(-avatarSize() * 0.38f, maxX() + avatarSize() * 0.38f)
+        val tx = x.coerceIn(0f, maxX())
         val ty = y.coerceIn(0f, maxY())
         moveAnim?.cancel()
+        cancelGesture() // no competing animation on the same view
         if (instant || reduceMotion) {
-            av.translationX = tx; av.translationY = ty; av.rotation = 0f
+            av.translationX = tx; av.translationY = ty
+            av.rotation = 0f; av.scaleX = 1f; av.scaleY = 1f
             positionBubble()
+            onDone?.invoke()
             return
         }
         val sx = av.translationX; val sy = av.translationY
         val dist = kotlin.math.hypot(tx - sx, ty - sy)
-        if (dist < ui.dp(6)) { positionBubble(); return }
-        // control point: midpoint pushed sideways/up for a curved hop path
-        val bend = (if (tx > sx) -1f else 1f) * dist * (0.10f + rnd.nextFloat() * 0.12f)
-        val cx = (sx + tx) / 2f + bend
-        val cy = minOf(sy, ty) - dist * (0.10f + rnd.nextFloat() * 0.10f)
-        val dur = (650 + dist * 1.15f).toLong().coerceIn(750, 2300)
+        if (dist < ui.dp(6)) {
+            av.translationX = tx; av.translationY = ty
+            positionBubble(); onDone?.invoke(); return
+        }
+        // shallow arc: control point lifted a little, never a big hop
+        val cx = (sx + tx) / 2f
+        val cy = minOf(sy, ty) - minOf(ui.dp(16).toFloat(), dist * 0.06f)
+        val dur = (520 + dist * 0.85f).toLong().coerceIn(620, 1600)
         val dir = if (tx > sx) 1f else -1f
-        val doSpin = spin || rnd.nextFloat() < 0.16f
         if (!quietHours() && !CompanionPrefs.mutedToday(a)) {
-            if (doSpin) Sfx.companionSpin(a) else Sfx.companionRoamLaunch(a)
+            if (spin) Sfx.companionSpin(a) else Sfx.companionRoamLaunch(a)
             Sfx.delayed(dur - 90) {
                 if (!quietHours() && !CompanionPrefs.mutedToday(a))
                     Sfx.companionRoamArrive(a)
             }
         }
+        var cancelled = false
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = dur
         anim.interpolator = AccelerateDecelerateInterpolator()
         anim.addUpdateListener { va ->
             val t = va.animatedValue as Float
             val u = 1f - t
-            av.translationX = u * u * sx + 2 * u * t * cx + t * t * tx
-            av.translationY = u * u * sy + 2 * u * t * cy + t * t * ty
-            // tilt into the direction of travel, settle upright at the end
-            val lean = kotlin.math.sin(t * Math.PI).toFloat() * 13f * dir
-            av.rotation = if (doSpin) t * 360f * dir + lean * 0.3f else lean
-            // stretch while flying, squash on landing
-            val stretch = kotlin.math.sin(t * Math.PI).toFloat()
-            av.scaleX = 1f - stretch * 0.05f
-            av.scaleY = 1f + stretch * 0.07f
+            av.translationX = (u * u * sx + 2 * u * t * cx + t * t * tx)
+                .coerceIn(0f, maxX())
+            av.translationY = (u * u * sy + 2 * u * t * cy + t * t * ty)
+                .coerceIn(0f, maxY())
+            val lean = kotlin.math.sin(t * Math.PI).toFloat() * 6f * dir
+            av.rotation = if (spin) t * 360f * dir else lean
             positionBubble()
         }
         anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
             override fun onAnimationEnd(animation: Animator) {
-                av.rotation = 0f
-                // landing squash-and-recover
-                av.animate().scaleX(1.14f).scaleY(0.86f).setDuration(110)
-                    .withEndAction {
-                        av.animate().scaleX(1f).scaleY(1f).setDuration(240)
-                            .setInterpolator(OvershootInterpolator(2.2f)).start()
-                    }.start()
+                av.rotation = 0f; av.scaleX = 1f; av.scaleY = 1f
+                if (!cancelled) {
+                    av.translationX = tx; av.translationY = ty
+                }
                 positionBubble()
+                if (!cancelled) onDone?.invoke()
             }
         })
         moveAnim = anim
@@ -657,11 +701,16 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     /**
-     * The thought cloud sits BESIDE the companion in a safe marginal
-     * space, visually growing out of its thinking: thought dots start
-     * small at its head and grow toward the cloud, which stays close
-     * and connected. It never covers the prayer countdown, buttons or
-     * important text, and never leaves the screen.
+     * Cloud placement, deterministic and guaranteed: the cloud rect
+     * NEVER intersects the character rect (that intersection is exactly
+     * the screenshot bug — bee standing on its own words).
+     *  - character at a side edge (the speaking stage): cloud beside it,
+     *    toward screen centre, separated by the thought-dot gap.
+     *    measureBubble() caps the cloud width so this always fits.
+     *  - character elsewhere (pinned by the user): cloud below it, or
+     *    above it when there is no room below — vertical separation
+     *    makes overlap impossible regardless of horizontal clamping.
+     * Thought dots grow from the head to the nearest cloud edge point.
      */
     private fun positionBubble() {
         val av = avatar ?: return
@@ -674,64 +723,57 @@ class CompanionOverlay(private val a: MainActivity) {
         val size = avatarSize().toFloat()
         val bw = bubbleWidth().toFloat()
         val bh = (bb.layoutParams?.height ?: bubbleHeight(false)).toFloat()
-        val avCx = av.translationX + size / 2f
-        val avCy = av.translationY + size / 2f
+        val avX = av.translationX; val avY = av.translationY
+        val avCx = avX + size / 2f
+        val avCy = avY + size / 2f
         val headX = avCx
-        val headY = av.translationY + size * 0.16f
-        val gap = ui.dp(34).toFloat()
-        val margin = ui.dp(6).toFloat()
-        // Forbidden zone: the prayer card / countdown on the home tab.
-        // The cloud must never sit on it.
-        // Forbidden zones on home: prayer name/time/countdown band and
-        // the chips + calendar-button band. The decorative sky/mosque
-        // band between them is the safe speaking stage.
-        val zones = if (currentTab == 0) listOf(
-            floatArrayOf(0f, 0f, root.width.toFloat(), root.height * 0.265f),
-            floatArrayOf(0f, root.height * 0.405f, root.width.toFloat(), root.height * 0.60f)
-        ) else emptyList()
-        fun overlap(x: Float, y: Float): Float {
-            var total = 0f
-            for (z in zones) {
-                val ox = maxOf(0f, minOf(x + bw, z[2]) - maxOf(x, z[0]))
-                val oy = maxOf(0f, minOf(y + bh, z[3]) - maxOf(y, z[1]))
-                total += ox * oy
+        val headY = avY + size * 0.14f
+        val gap = ui.dp(26).toFloat() // room for the three thought dots
+        val margin = ui.dp(8).toFloat()
+        val bottomLimit = root.height - ui.dp(92).toFloat()
+        val atLeftEdge = avX < root.width * 0.16f
+        val atRightEdge = avX > root.width * 0.68f
+        var bestX: Float
+        var bestY: Float
+        when {
+            atLeftEdge && avX + size + gap + bw <= root.width - margin -> {
+                bestX = avX + size + gap
+                bestY = (avCy - bh / 2f).coerceIn(margin, maxOf(margin, bottomLimit - bh))
             }
-            return total
-        }
-        // Candidates ONLY beside / below / above the companion — the
-        // cloud is never detached from it. If every adjacent spot would
-        // cover forbidden content, showThought relocates the companion
-        // first instead of exiling the bubble across the screen.
-        val raw = listOf(
-            (av.translationX + size + gap) to (avCy - bh / 2f),
-            (av.translationX - gap - bw) to (avCy - bh / 2f),
-            (avCx - bw / 2f) to (av.translationY + size + gap),
-            (avCx - bw / 2f) to (av.translationY - gap - bh)
-        )
-        var bestX = raw[0].first; var bestY = raw[0].second
-        var bestScore = Float.MAX_VALUE
-        for ((cx, cy) in raw) {
-            val x = cx.coerceIn(margin, maxOf(margin, root.width - bw - margin))
-            val y = cy.coerceIn(margin, maxOf(margin, root.height - bh - ui.dp(92)))
-            val dist = kotlin.math.hypot(x + bw / 2f - headX, y + bh / 2f - headY)
-            val score = overlap(x, y) * 1000f + dist
-            if (score < bestScore) { bestScore = score; bestX = x; bestY = y }
+            atRightEdge && avX - gap - bw >= margin -> {
+                bestX = avX - gap - bw
+                bestY = (avCy - bh / 2f).coerceIn(margin, maxOf(margin, bottomLimit - bh))
+            }
+            avY + size + gap + bh <= bottomLimit -> {
+                bestX = (avCx - bw / 2f)
+                    .coerceIn(margin, maxOf(margin, root.width - bw - margin))
+                bestY = avY + size + gap
+            }
+            else -> {
+                bestX = (avCx - bw / 2f)
+                    .coerceIn(margin, maxOf(margin, root.width - bw - margin))
+                bestY = (avY - gap - bh).coerceAtLeast(margin)
+            }
         }
         bubbleOnRight = bestX + bw / 2f >= avCx
         wrap.translationX = 0f; wrap.translationY = 0f
         bb.translationX = bestX; bb.translationY = bestY
         bubbleAbove = bestY + bh / 2f < avCy
-        val edgeX = if (bubbleOnRight) bestX else bestX + bw
-        val edgeY = bestY + bh * 0.55f
+        // dots from the head to the nearest cloud edge point, in the gap
+        val edgeX = if (headX < bestX) bestX
+            else if (headX > bestX + bw) bestX + bw else headX
+        val edgeY = if (headY < bestY) bestY
+            else if (headY > bestY + bh) bestY + bh
+            else bestY + bh * 0.5f
         fun placeDot(d: View, dpSize: Int, f: Float) {
             val px = headX + (edgeX - headX) * f
             val py = headY + (edgeY - headY) * f
             d.translationX = px - ui.dp(dpSize) / 2f
             d.translationY = py - ui.dp(dpSize) / 2f
         }
-        placeDot(d0, 6, 0.22f)
+        placeDot(d0, 6, 0.24f)
         placeDot(d1, 11, 0.52f)
-        placeDot(d2, 17, 0.82f)
+        placeDot(d2, 17, 0.80f)
     }
 
     private fun quietHours(): Boolean {
@@ -749,39 +791,30 @@ class CompanionOverlay(private val a: MainActivity) {
         if (root.width == 0 || !root.isAttachedToWindow) return
         if (quietHours()) return
         wanderCount++
-        if (wanderCount >= 5) { // drift back home after a few stops
+        if (wanderCount >= 4) { // drift back home after a few stops
             wanderCount = 0
             placeHome(instant = false)
             return
         }
-        // edge-hugging spots so it never sits on reading/counting content
+        // Safe edge spots only, fully on screen, clear of the reading /
+        // counting centre and of the bottom navigation.
         val spots = listOf(
-            0.03f to 0.05f, 0.95f to 0.05f, 0.02f to 0.30f, 0.96f to 0.30f,
-            0.04f to 0.58f, 0.93f to 0.58f, 0.5f to 0.0f, 0.5f to 0.80f
+            0f to 0.05f, 1f to 0.05f, 0f to 0.30f, 1f to 0.30f,
+            0f to 0.56f, 1f to 0.56f
         )
         val spot = spots[rnd.nextInt(spots.size)]
-        // sometimes peek from the edge first, then settle in
-        if (rnd.nextFloat() < 0.30f && (spot.first < 0.1f || spot.first > 0.9f)) {
-            val peekX = if (spot.first < 0.1f) -avatarSize() * 0.42f
-            else maxX() + avatarSize() * 0.42f
-            moveTo(peekX, maxY() * spot.second, instant = false, spin = false)
-            handler.postDelayed({
-                if (bubbleWrap?.visibility != View.VISIBLE)
-                    moveTo(maxX() * spot.first, maxY() * spot.second, false, spin = false)
-            }, 2400)
-        } else {
-            moveTo(maxX() * spot.first, maxY() * spot.second, instant = false,
-                spin = rnd.nextFloat() < 0.22f)
-        }
+        moveTo(maxX() * spot.first, maxY() * spot.second,
+            instant = false, spin = false)
     }
 
     /** Tab switch: drift to a new edge spot, maybe a throttled comment. */
     fun onTab(i: Int) {
         currentTab = i
+        root.bringToFront() // layer stays above every tab's cards
         if (!CompanionPrefs.enabled(a)) return
         if (CompanionPrefs.roamEnabled(a) && bubbleWrap?.visibility != View.VISIBLE) {
-            val spots = listOf(0.94f to 0.08f, 0.03f to 0.26f, 0.92f to 0.5f,
-                0.5f to 0.0f, 0.04f to 0.55f)
+            val spots = listOf(1f to 0.06f, 0f to 0.28f, 1f to 0.48f,
+                0.5f to 0f, 0f to 0.54f)
             val spot = spots[i.coerceIn(0, spots.size - 1)]
             root.post { moveTo(maxX() * spot.first, maxY() * spot.second, false, spin = false) }
         }
@@ -819,10 +852,11 @@ class CompanionOverlay(private val a: MainActivity) {
                             Sfx.companionDragStart(a)
                     }
                     if (dragging) {
+                        // words never chase a dragged character
+                        if (bubbleWrap?.visibility == View.VISIBLE) hideThought()
                         av.translationX = (startTx + dx).coerceIn(0f, maxX())
                         av.translationY = (startTy + dy).coerceIn(0f, maxY())
-                        av.rotation = (dx * 0.04f).coerceIn(-16f, 16f)
-                        positionBubble()
+                        av.rotation = (dx * 0.03f).coerceIn(-10f, 10f)
                     }
                     true
                 }
@@ -833,14 +867,15 @@ class CompanionOverlay(private val a: MainActivity) {
                         dragging -> {
                             if (!quietHours() && !CompanionPrefs.mutedToday(a))
                                 Sfx.companionDrop(a)
+                            pinned = true
                             CompanionPrefs.setRoamEnabled(a, false)
                             Toast.makeText(a,
                                 "ثبّتّ الرفيق هنا، شغّل التجول من الإعدادات ← رفيق يقين",
                                 Toast.LENGTH_SHORT).show()
                         }
                         held > 550 -> {
+                            pinned = false
                             placeHome(instant = false)
-                            hop(spin = true)
                         }
                         else -> onAvatarTap()
                     }
@@ -863,25 +898,25 @@ class CompanionOverlay(private val a: MainActivity) {
             }
         }
         av.animate().cancel()
+        cancelGesture()
         val baseY = av.translationY
         val anim = ValueAnimator.ofFloat(0f, 1f)
-        anim.duration = if (spin) 720 else 520
+        anim.duration = if (spin) 680 else 460
         anim.interpolator = AccelerateDecelerateInterpolator()
         anim.addUpdateListener { va ->
             val t = va.animatedValue as Float
             val arc = kotlin.math.sin(t * Math.PI).toFloat()
-            av.translationY = baseY - arc * ui.dp(34)
-            av.rotation = if (spin) t * 360f else kotlin.math.sin(t * Math.PI * 2).toFloat() * 9f
-            av.scaleX = 1f - arc * 0.06f + if (t > 0.92f) 0.10f else 0f
-            av.scaleY = 1f + arc * 0.08f - if (t > 0.92f) 0.10f else 0f
-            positionBubble()
+            av.translationY = (baseY - arc * ui.dp(if (spin) 28 else 20))
+                .coerceIn(0f, maxY())
+            av.rotation = if (spin) t * 360f
+                else kotlin.math.sin(t * Math.PI).toFloat() * 5f
+            av.scaleX = 1f - arc * 0.03f
+            av.scaleY = 1f + arc * 0.04f
         }
         anim.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 av.translationY = baseY; av.rotation = 0f
-                av.animate().scaleX(1f).scaleY(1f).setDuration(240)
-                    .setInterpolator(OvershootInterpolator(2.4f)).start()
-                positionBubble()
+                av.scaleX = 1f; av.scaleY = 1f
             }
         })
         anim.start()
@@ -963,7 +998,6 @@ class CompanionOverlay(private val a: MainActivity) {
         if (!p.getBoolean("welcomed_v2", false)) {
             p.edit().putBoolean("welcomed_v2", true)
                 .putLong("last_greet", now).apply()
-            hop(spin = true)
             val msg = "أهلًا بيك، أنا " + CompanionPrefs.name(a) +
                 " رفيقك في يقين، دوس عليّا أي وقت"
             showThought(msg, CompanionMood.CELEBRATE, null)
@@ -977,7 +1011,6 @@ class CompanionOverlay(private val a: MainActivity) {
         if (prevSeen > 0 && now - prevSeen > 48 * 3600_000L) {
             p.edit().putLong("last_greet", now).apply()
             lastInput = gatherInput(false)
-            hop(spin = true)
             showThought(
                 CompanionContent.pick(a, "return_long",
                     CompanionPrefs.temperament(a), vars()),
@@ -1047,13 +1080,14 @@ class CompanionOverlay(private val a: MainActivity) {
             if (level == 4) CompanionMood.CELEBRATE else CompanionMood.HAPPY, null
         )
         CompanionMemory.recordSpoke(a, "milestone")
-        hop(spin = level == 4)
+        // still while speaking; hearts carry the celebration
         if (level == 4) { burstHearts(big = true); Sfx.companionCelebrate(a) }
         else Sfx.companionHappy(a)
         return true
     }
 
     fun refresh(userTapped: Boolean) {
+        if (CompanionPrefs.roamEnabled(a)) pinned = false
         if (!CompanionPrefs.enabled(a)) { root.visibility = View.GONE; return }
         root.visibility = View.VISIBLE
         CompanionMemory.recordOpen(a)
@@ -1117,63 +1151,84 @@ class CompanionOverlay(private val a: MainActivity) {
     private var animRunning = false
     private var animAnimator: ValueAnimator? = null
 
-    /** Play one of the 42 named animations: each has its own timing,
-     *  rotation, hop height, squash and wiggle rhythm, with its synced
-     *  cartoon sound. Smooth return to rest; respects reduce-motion. */
-    fun playAnim(anim: CompanionAnim) {
+    /** Cancel a running gesture only; its listener restores the exact
+     *  base spot. Cancelling a finished animator is a no-op here so a
+     *  stale base can never teleport the character. */
+    private fun cancelGesture() {
+        val va = animAnimator ?: return
+        animAnimator = null
+        if (va.isRunning) va.cancel()
+        animRunning = false
+    }
+
+    /** Play one named animation, calm edition: smaller hops, gentler
+     *  tilt/squash, side-to-side only for dance/shuffle, exact return
+     *  to the base spot, always fully on screen. NEVER while speaking —
+     *  the character stands still and the words stay steady. Gentle
+     *  ambient gestures pass sound=false (presence, not chirping). */
+    fun playAnim(anim: CompanionAnim, sound: Boolean = true) {
         val av = avatar ?: return
         if (!foreground || reduceMotion) return
-        animAnimator?.cancel() // a new animation always takes over
-        if (!quietHours() && !CompanionPrefs.mutedToday(a))
+        if (bubbleWrap?.visibility == View.VISIBLE) return
+        cancelGesture() // a new animation always takes over
+        if (sound && !quietHours() && !CompanionPrefs.mutedToday(a))
             Sfx.companionAnim(a, anim.name.lowercase())
         // duration, hopPx, rotDeg, squash, wiggleCycles, spinTurns
         val p = when (anim) {
-            CompanionAnim.FLOAT -> floatArrayOf(2600f, 7f, 3f, 0.02f, 1f, 0f)
-            CompanionAnim.BREATHE -> floatArrayOf(3200f, 2f, 0f, 0.05f, 1f, 0f)
-            CompanionAnim.BLINK -> floatArrayOf(650f, 0f, 0f, 0.16f, 1f, 0f)
-            CompanionAnim.TILT_RIGHT -> floatArrayOf(1400f, 3f, 13f, 0.02f, 1f, 0f)
-            CompanionAnim.TILT_LEFT -> floatArrayOf(1400f, 3f, -13f, 0.02f, 1f, 0f)
-            CompanionAnim.SPIN -> floatArrayOf(760f, 26f, 0f, 0.05f, 1f, 1f)
-            CompanionAnim.SPIN_REVERSE -> floatArrayOf(760f, 26f, 0f, 0.05f, 1f, -1f)
-            CompanionAnim.HOP_SMALL -> floatArrayOf(520f, 30f, 6f, 0.08f, 1f, 0f)
-            CompanionAnim.HOP_CELEBRATE -> floatArrayOf(900f, 52f, 10f, 0.12f, 2f, 0f)
-            CompanionAnim.LAND_SQUASH -> floatArrayOf(560f, 4f, 0f, 0.20f, 2f, 0f)
-            CompanionAnim.BOUNCE_BACK -> floatArrayOf(820f, 20f, -7f, 0.14f, 3f, 0f)
-            CompanionAnim.WORRY_SHAKE -> floatArrayOf(700f, 2f, 5f, 0.03f, 6f, 0f)
-            CompanionAnim.SLEEPY_SINK -> floatArrayOf(3000f, -8f, 6f, 0.04f, 1f, 0f)
-            CompanionAnim.YAWN -> floatArrayOf(2100f, -4f, -8f, 0.10f, 1f, 0f)
-            CompanionAnim.THINK_TILT -> floatArrayOf(2400f, 3f, 11f, 0.02f, 2f, 0f)
-            CompanionAnim.TALK_PULSE -> floatArrayOf(1100f, 6f, 4f, 0.06f, 4f, 0f)
-            CompanionAnim.LAUGH -> floatArrayOf(950f, 14f, 8f, 0.10f, 5f, 0f)
-            CompanionAnim.HEARTS_JOY -> floatArrayOf(1200f, 34f, 8f, 0.09f, 2f, 0f)
-            CompanionAnim.STARS_CELEBRATE -> floatArrayOf(1400f, 48f, 0f, 0.11f, 2f, 1f)
-            CompanionAnim.ROAM_LAUNCH -> floatArrayOf(620f, 24f, -12f, 0.10f, 1f, 0f)
-            CompanionAnim.ROAM_ARRIVE -> floatArrayOf(700f, 16f, 9f, 0.13f, 2f, 0f)
-            CompanionAnim.PEEK_RIGHT -> floatArrayOf(1500f, 4f, 16f, 0.03f, 1f, 0f)
-            CompanionAnim.PEEK_LEFT -> floatArrayOf(1500f, 4f, -16f, 0.03f, 1f, 0f)
-            CompanionAnim.HIDE_PEEK -> floatArrayOf(1700f, 2f, 18f, 0.04f, 2f, 0f)
-            CompanionAnim.DRAG_TILT -> floatArrayOf(600f, 6f, 14f, 0.05f, 2f, 0f)
-            CompanionAnim.DROP_SETTLE -> floatArrayOf(780f, 8f, -5f, 0.17f, 3f, 0f)
-            CompanionAnim.TAP_BOUNCE -> floatArrayOf(540f, 28f, 7f, 0.10f, 1f, 0f)
-            CompanionAnim.TAP_RAPID -> floatArrayOf(800f, 18f, 9f, 0.09f, 4f, 0f)
-            CompanionAnim.GREET_BOW -> floatArrayOf(1300f, 10f, 0f, 0.12f, 1f, 0f)
-            CompanionAnim.FAREWELL_DRIFT -> floatArrayOf(2600f, 12f, -9f, 0.03f, 1f, 0f)
-            CompanionAnim.RETURN_JOY -> floatArrayOf(1500f, 44f, 0f, 0.10f, 2f, 1f)
-            CompanionAnim.PRAYER_ATTENTION -> floatArrayOf(1600f, 8f, 0f, 0.05f, 2f, 0f)
-            CompanionAnim.COUNT_CHEER -> floatArrayOf(900f, 32f, 8f, 0.09f, 2f, 0f)
-            CompanionAnim.QUESTION_BOB -> floatArrayOf(1300f, 12f, 10f, 0.04f, 2f, 0f)
-            CompanionAnim.DANCE -> floatArrayOf(1600f, 26f, 16f, 0.10f, 6f, 0f)
-            CompanionAnim.DANCE_TWIST -> floatArrayOf(1500f, 20f, 24f, 0.08f, 5f, 0f)
-            CompanionAnim.SOMERSAULT -> floatArrayOf(900f, 64f, 0f, 0.06f, 1f, 1f)
-            CompanionAnim.SOMERSAULT_REVERSE -> floatArrayOf(900f, 64f, 0f, 0.06f, 1f, -1f)
-            CompanionAnim.DIVE_DOWN -> floatArrayOf(1100f, -52f, -10f, 0.08f, 1f, 0f)
-            CompanionAnim.RISE_UP -> floatArrayOf(1200f, 72f, 8f, 0.06f, 2f, 0f)
-            CompanionAnim.SIDE_SHUFFLE -> floatArrayOf(1300f, 10f, 14f, 0.06f, 6f, 0f)
-            CompanionAnim.BOUNCE_DANCE -> floatArrayOf(1400f, 38f, 12f, 0.13f, 4f, 0f)
+            CompanionAnim.FLOAT -> floatArrayOf(2600f, 0f, 2f, 0.015f, 1f, 0f)
+            CompanionAnim.BREATHE -> floatArrayOf(3200f, 0f, 0f, 0.03f, 1f, 0f)
+            CompanionAnim.BLINK -> floatArrayOf(650f, 0f, 0f, 0.08f, 1f, 0f)
+            CompanionAnim.TILT_RIGHT -> floatArrayOf(1400f, 0f, 8f, 0.01f, 1f, 0f)
+            CompanionAnim.TILT_LEFT -> floatArrayOf(1400f, 0f, -8f, 0.01f, 1f, 0f)
+            CompanionAnim.SPIN -> floatArrayOf(760f, 18f, 0f, 0.03f, 1f, 1f)
+            CompanionAnim.SPIN_REVERSE -> floatArrayOf(760f, 18f, 0f, 0.03f, 1f, -1f)
+            CompanionAnim.HOP_SMALL -> floatArrayOf(520f, 20f, 4f, 0.05f, 1f, 0f)
+            CompanionAnim.HOP_CELEBRATE -> floatArrayOf(900f, 36f, 7f, 0.07f, 2f, 0f)
+            CompanionAnim.LAND_SQUASH -> floatArrayOf(560f, 0f, 0f, 0.10f, 2f, 0f)
+            CompanionAnim.BOUNCE_BACK -> floatArrayOf(820f, 12f, -5f, 0.08f, 2f, 0f)
+            CompanionAnim.WORRY_SHAKE -> floatArrayOf(800f, 0f, 3f, 0.02f, 3f, 0f)
+            CompanionAnim.SLEEPY_SINK -> floatArrayOf(3000f, -5f, 4f, 0.02f, 1f, 0f)
+            CompanionAnim.YAWN -> floatArrayOf(2100f, -2f, -5f, 0.05f, 1f, 0f)
+            CompanionAnim.THINK_TILT -> floatArrayOf(2400f, 0f, 7f, 0.01f, 1f, 0f)
+            CompanionAnim.TALK_PULSE -> floatArrayOf(1100f, 2f, 3f, 0.03f, 2f, 0f)
+            CompanionAnim.LAUGH -> floatArrayOf(950f, 8f, 5f, 0.05f, 3f, 0f)
+            CompanionAnim.HEARTS_JOY -> floatArrayOf(1200f, 20f, 5f, 0.05f, 2f, 0f)
+            CompanionAnim.STARS_CELEBRATE -> floatArrayOf(1400f, 32f, 0f, 0.06f, 2f, 1f)
+            CompanionAnim.ROAM_LAUNCH -> floatArrayOf(620f, 14f, -7f, 0.05f, 1f, 0f)
+            CompanionAnim.ROAM_ARRIVE -> floatArrayOf(700f, 10f, 5f, 0.07f, 2f, 0f)
+            CompanionAnim.PEEK_RIGHT -> floatArrayOf(1500f, 0f, 10f, 0.02f, 1f, 0f)
+            CompanionAnim.PEEK_LEFT -> floatArrayOf(1500f, 0f, -10f, 0.02f, 1f, 0f)
+            CompanionAnim.HIDE_PEEK -> floatArrayOf(1700f, 0f, 11f, 0.02f, 1f, 0f)
+            CompanionAnim.DRAG_TILT -> floatArrayOf(600f, 4f, 8f, 0.03f, 1f, 0f)
+            CompanionAnim.DROP_SETTLE -> floatArrayOf(780f, 5f, -3f, 0.09f, 2f, 0f)
+            CompanionAnim.TAP_BOUNCE -> floatArrayOf(540f, 18f, 5f, 0.06f, 1f, 0f)
+            CompanionAnim.TAP_RAPID -> floatArrayOf(800f, 12f, 6f, 0.05f, 3f, 0f)
+            CompanionAnim.GREET_BOW -> floatArrayOf(1300f, 4f, 0f, 0.07f, 1f, 0f)
+            CompanionAnim.FAREWELL_DRIFT -> floatArrayOf(2600f, 6f, -5f, 0.02f, 1f, 0f)
+            CompanionAnim.RETURN_JOY -> floatArrayOf(1500f, 30f, 0f, 0.06f, 2f, 1f)
+            CompanionAnim.PRAYER_ATTENTION -> floatArrayOf(1600f, 4f, 0f, 0.03f, 1f, 0f)
+            CompanionAnim.COUNT_CHEER -> floatArrayOf(900f, 20f, 5f, 0.05f, 2f, 0f)
+            CompanionAnim.QUESTION_BOB -> floatArrayOf(1300f, 6f, 6f, 0.02f, 1f, 0f)
+            CompanionAnim.DANCE -> floatArrayOf(1700f, 14f, 11f, 0.05f, 4f, 0f)
+            CompanionAnim.DANCE_TWIST -> floatArrayOf(1600f, 11f, 15f, 0.04f, 4f, 0f)
+            CompanionAnim.SOMERSAULT -> floatArrayOf(900f, 44f, 0f, 0.04f, 1f, 1f)
+            CompanionAnim.SOMERSAULT_REVERSE -> floatArrayOf(900f, 44f, 0f, 0.04f, 1f, -1f)
+            CompanionAnim.DIVE_DOWN -> floatArrayOf(1100f, -30f, -6f, 0.04f, 1f, 0f)
+            CompanionAnim.RISE_UP -> floatArrayOf(1200f, 42f, 5f, 0.04f, 1f, 0f)
+            CompanionAnim.SIDE_SHUFFLE -> floatArrayOf(1400f, 6f, 9f, 0.03f, 4f, 0f)
+            CompanionAnim.BOUNCE_DANCE -> floatArrayOf(1500f, 22f, 8f, 0.07f, 3f, 0f)
         }
         animRunning = true
         val baseY = av.translationY
         val baseX = av.translationX
+        animBaseX = baseX; animBaseY = baseY
+        // side-to-side belongs to dance/shuffle only; everything else
+        // stays exactly over its spot (no drifting into the cloud)
+        val xAmp = when (anim) {
+            CompanionAnim.DANCE, CompanionAnim.DANCE_TWIST -> ui.dp(6).toFloat()
+            CompanionAnim.SIDE_SHUFFLE -> ui.dp(8).toFloat()
+            else -> 0f
+        }
         val va = ValueAnimator.ofFloat(0f, 1f)
         va.duration = p[0].toLong()
         va.interpolator = AccelerateDecelerateInterpolator()
@@ -1181,30 +1236,31 @@ class CompanionOverlay(private val a: MainActivity) {
             val t = v.animatedValue as Float
             val arc = kotlin.math.sin(t * Math.PI).toFloat()
             val wig = kotlin.math.sin(t * Math.PI * 2 * p[4]).toFloat()
-            av.translationY = (baseY - arc * ui.dp((p[1] * 1.45f).toInt()))
+            av.translationY = (baseY - arc * ui.dp(p[1].toInt()))
                 .coerceIn(0f, maxY())
-            av.translationX = (baseX + wig * ui.dp(7) * arc)
-                .coerceIn(-avatarSize() * 0.38f, maxX() + avatarSize() * 0.38f)
+            av.translationX = (baseX + wig * xAmp * arc)
+                .coerceIn(0f, maxX())
             av.rotation = if (p[5] != 0f) t * 360f * p[5]
-                else wig * p[2] * 1.35f * arc
+                else wig * p[2] * arc
             av.scaleX = 1f - arc * p[3] * 0.6f
             av.scaleY = 1f + arc * p[3] - if (t > 0.9f) p[3] * 0.7f else 0f
-            positionBubble()
         }
         va.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (animAnimator !== va) return
+                animAnimator = null
                 animRunning = false
                 av.translationY = baseY; av.translationX = baseX
-                av.rotation = 0f
-                av.animate().scaleX(1f).scaleY(1f).setDuration(220)
-                    .setInterpolator(OvershootInterpolator(2.2f)).start()
-                positionBubble()
+                av.rotation = 0f; av.scaleX = 1f; av.scaleY = 1f
             }
         })
         va.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationCancel(animation: Animator) {
                 animRunning = false
+                // restore the exact base spot: a cancelled gesture must
+                // never leave the character offset into the cloud
+                av.translationY = animBaseY; av.translationX = animBaseX
+                av.rotation = 0f; av.scaleX = 1f; av.scaleY = 1f
             }
         })
         animAnimator = va
@@ -1219,35 +1275,36 @@ class CompanionOverlay(private val a: MainActivity) {
         msg: String, mood: CompanionMood, question: CompanionContent.Question?
     ) {
         if (!foreground) return // never speak outside the app
-        // If the companion is sitting top-centre (over the prayer
-        // card), it first drifts to a safe side edge, then speaks —
-        // the cloud grows out of its head there, covering nothing.
+        // Speaking stage: unless the user pinned the companion, it first
+        // glides to a safe side edge (cloud beside it over decorative
+        // space, never over the countdown/chips/calendar/nav) and only
+        // THEN speaks — speech waits for the move to truly finish via
+        // onDone, instead of appearing mid-flight (the old fixed 780ms
+        // delay fired while the move was still running, leaving the
+        // character standing on top of its own words).
         val av0 = avatar
         if (av0 != null && root.width > 0 && !speechRelocating &&
-            bubbleWrap?.visibility != View.VISIBLE &&
-            CompanionPrefs.roamEnabled(a)
+            bubbleWrap?.visibility != View.VISIBLE && !pinned
         ) {
-            // Safe speaking stage: companion at a side edge, cloud beside
-            // it over decorative space — never over countdown, chips,
-            // calendar button or nav, and never detached from its head.
-            val stageY = root.height * (if (currentTab == 0) 0.285f else 0.30f)
+            // Top corner stage: character in the corner, cloud beside
+            // it over the sky/header band — the prayer name, time,
+            // countdown and chips below stay completely uncovered.
+            val stageY = ui.dp(8).toFloat()
             val atEdge = av0.translationX < root.width * 0.16f ||
                 av0.translationX > root.width * 0.68f
-            val inStage = atEdge &&
-                av0.translationY > root.height * 0.20f &&
-                av0.translationY < root.height * 0.42f
+            val inStage = atEdge && av0.translationY < ui.dp(40)
             if (!inStage) {
                 speechRelocating = true
+                speechReturnHome = !CompanionPrefs.roamEnabled(a)
                 val cx = av0.translationX + avatarSize() / 2f
                 val toLeft = cx <= root.width / 2f
                 moveTo(
-                    if (toLeft) ui.dp(4).toFloat() else maxX() - ui.dp(4),
+                    if (toLeft) ui.dp(6).toFloat() else maxX() - ui.dp(6),
                     stageY, instant = reduceMotion, spin = false
-                )
-                handler.postDelayed(Runnable {
+                ) {
                     speechRelocating = false
                     showThought(msg, mood, question)
-                }, if (reduceMotion) 60L else 780L)
+                }
                 return
             }
         }
@@ -1259,10 +1316,11 @@ class CompanionOverlay(private val a: MainActivity) {
         dot0?.background = CloudDrawable(cloudColor)
         dot1?.background = CloudDrawable(cloudColor)
         dot2?.background = CloudDrawable(cloudColor)
-        bubbleText?.typeface = ui.bodyFace // the app's chosen font
+        bubbleText?.typeface = android.graphics.Typeface.create(
+            ui.bodyFace, android.graphics.Typeface.BOLD) // app font, readable
         bubbleText?.text = msg
         bubbleHearts?.text = when (mood) {
-            CompanionMood.CELEBRATE -> "💜💙💛"
+            CompanionMood.CELEBRATE -> "💜💛"
             CompanionMood.HAPPY -> "❤️🧡"
             CompanionMood.THINKING -> "💙"
             CompanionMood.WORRIED -> "🤍"
@@ -1294,7 +1352,6 @@ class CompanionOverlay(private val a: MainActivity) {
                     bubbleShownAt = 0L
                     showThought(CompanionContent.reply(replyKey),
                         CompanionMood.HAPPY, null)
-                    hop(spin = false)
                     if (action != CompanionAction.NONE) {
                         handler.postDelayed({ runAction(action) }, 1100)
                     }
@@ -1337,29 +1394,36 @@ class CompanionOverlay(private val a: MainActivity) {
                     v.pivotX = v.width / 2f
                     v.pivotY = if (bubbleAbove) v.height.toFloat() else 0f
                     v.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setStartDelay(i * 130L)
-                        .setDuration(300)
-                        .setInterpolator(OvershootInterpolator(1.9f)).start()
+                        .setStartDelay(i * 90L)
+                        .setDuration(240)
+                        .setInterpolator(OvershootInterpolator(1.15f)).start()
                 }
             }
             positionBubble()
         }
-        when {
-            question != null -> playAnim(CompanionAnim.QUESTION_BOB)
-            mood == CompanionMood.CELEBRATE -> playAnim(CompanionAnim.STARS_CELEBRATE)
-            mood == CompanionMood.HAPPY -> playAnim(CompanionAnim.HEARTS_JOY)
-            mood == CompanionMood.WORRIED -> playAnim(CompanionAnim.PRAYER_ATTENTION)
-            mood == CompanionMood.SLEEPY -> playAnim(CompanionAnim.YAWN)
-            mood == CompanionMood.THINKING -> playAnim(CompanionAnim.THINK_TILT)
-            else -> playAnim(CompanionAnim.TALK_PULSE)
-        }
+        // Stand completely still while speaking: cancel any gesture
+        // (restoring the exact base spot) and freeze the drawn pose.
+        // Mood shows in the face/hearts/cloud colour, not in shaking.
+        cancelGesture()
+        avatar?.still = true
+        avatar?.rotation = 0f; avatar?.scaleX = 1f; avatar?.scaleY = 1f
+        positionBubble()
         bubbleShownAt = System.currentTimeMillis()
         handler.removeCallbacks(hideBubble)
-        handler.postDelayed(hideBubble, if (question != null) 24_000 else 12_000)
+        handler.postDelayed(hideBubble, if (question != null) 22_000 else 9_500)
     }
 
     private fun hideThought() {
         val wrap = bubbleWrap ?: return
+        avatar?.still = false
+        if (speechReturnHome) {
+            speechReturnHome = false
+            // roam is off: glide back home after speaking from the stage
+            handler.postDelayed({
+                if (bubbleWrap?.visibility != View.VISIBLE && !pinned)
+                    placeHome(instant = false)
+            }, 500)
+        }
         if (wrap.visibility != View.VISIBLE) return
         if (!CompanionPrefs.mutedToday(a) && !quietHours())
             Sfx.companionBubbleHide(a)
@@ -1392,7 +1456,10 @@ class CompanionOverlay(private val a: MainActivity) {
         tapStreak = if (now - lastTapMs < 4000) tapStreak + 1 else 1
         lastTapMs = now
         handler.removeCallbacks(hideBubble)
+        handler.removeCallbacks(tapSpeak)
         bubbleShownAt = 0L
+        // close any open cloud first: reaction, then speech, never both
+        if (bubbleWrap?.visibility == View.VISIBLE) hideThought()
 
         val spin = tapStreak % 4 == 0
         hop(spin = spin)
@@ -1400,11 +1467,13 @@ class CompanionOverlay(private val a: MainActivity) {
             Sfx.companionTap(a)
         }
         avatar?.mood = CompanionMood.HAPPY
-
         // A tap always opens a message in the thought cloud (never a
-        // panel): the brain's timely line if it has one, otherwise an
-        // encouraging message, and every third tap a question with
-        // quick-reply chips.
+        // panel) — after the hop lands, so it speaks standing still.
+        handler.postDelayed(tapSpeak, if (spin) 700L else 480L)
+    }
+
+    private val tapSpeak = Runnable {
+        if (!foreground) return@Runnable
         tapTotal++
         val before = bubbleShownAt
         refresh(userTapped = true)
@@ -1447,23 +1516,36 @@ class CompanionOverlay(private val a: MainActivity) {
         cheer.post {
             val size = avatarSize().toFloat()
             val cx = av.translationX + size / 2f
-            // Beside the companion toward screen centre, level with it —
-            // attached to it, never floating over the countdown.
+            // Beside the companion toward screen centre, level with it.
+            // If clamping to the screen would slide it over the
+            // character, it goes below the character instead — the
+            // cheer never covers and is never covered by it.
             var x = if (cx <= root.width / 2f)
                 av.translationX + size + ui.dp(14)
             else av.translationX - cheer.width - ui.dp(14)
+            var y = av.translationY + size / 2f - cheer.height / 2f
+            val overlapsChar = x < av.translationX + size &&
+                x + cheer.width > av.translationX &&
+                y < av.translationY + size &&
+                y + cheer.height > av.translationY
+            if (overlapsChar || x < ui.dp(6) ||
+                x + cheer.width > root.width - ui.dp(6)) {
+                x = cx - cheer.width / 2f
+                y = av.translationY + size + ui.dp(12)
+                if (y + cheer.height > root.height - ui.dp(92))
+                    y = av.translationY - cheer.height - ui.dp(12)
+            }
             x = x.coerceIn(ui.dp(6).toFloat(),
                 maxOf(ui.dp(6).toFloat(), (root.width - cheer.width - ui.dp(6)).toFloat()))
-            var y = av.translationY + size / 2f - cheer.height / 2f
             y = y.coerceIn(ui.dp(6).toFloat(),
                 maxOf(ui.dp(6).toFloat(), (root.height - cheer.height - ui.dp(92)).toFloat()))
             cheer.translationX = x; cheer.translationY = y
             cheer.animate().alpha(1f).scaleX(1f).scaleY(1f)
                 .setDuration(260)
-                .setInterpolator(OvershootInterpolator(1.8f))
+                .setInterpolator(OvershootInterpolator(1.15f))
                 .withEndAction {
                     cheer.animate().alpha(0f)
-                        .translationY(y - ui.dp(26))
+                        .translationY(y - ui.dp(14))
                         .setStartDelay(1_150).setDuration(450)
                         .withEndAction { cheer.visibility = View.GONE }
                         .start()

@@ -55,13 +55,14 @@ object CompanionChars {
 
 /**
  * The companion as the exact 3D character artwork the user approved (cut out
- * with a transparent background, NO frame), brought to life with rich,
- * layered transform animation: float + breathing, side tilt, squash and
- * stretch, celebration hops with sparkles, worried shake, sleepy droop with
- * floating z's, a soft ground shadow that reacts to the float, and smooth
- * blended transitions between moods. Per-character motion profiles keep each
- * companion's personality distinct. Animation runs only while attached and
- * visible, and respects the system animator-duration scale.
+ * with a transparent background, NO frame). Motion is deliberately CALM
+ * and organised (user verdict 2026-12-29: the old always-on float/tilt/
+ * sway read as constant shaking up and down): at rest there is only a
+ * very slow, tiny breathing drift; while it speaks ([still]) the pose is
+ * completely frozen so the speech cloud and its text never jitter; lively
+ * movement (dance, somersault) is a rare scheduled moment driven by
+ * CompanionOverlay, never a permanent ambient loop. Animation runs only
+ * while attached and visible, and respects the animator-duration scale.
  *
  * Honest limit: this is animated 3D artwork via transforms, not a live 3D
  * model — but the shapes are exactly the approved samples.
@@ -74,6 +75,11 @@ class CompanionView(c: Context) : View(c) {
             if (field != nv) { field = nv; bitmap = null; popStart = now() }
             invalidate()
         }
+
+    /** True while the speech cloud is showing: pose frozen, no drift,
+     *  no sway, no sparkles — the companion stands still and talks. */
+    var still: Boolean = false
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     var mood: CompanionMood = CompanionMood.NORMAL
         set(v) {
@@ -117,7 +123,7 @@ class CompanionView(c: Context) : View(c) {
         override fun run() {
             if (!running) return
             invalidate()
-            handler.postDelayed(this, 33)
+            handler.postDelayed(this, 50)
         }
     }
 
@@ -141,19 +147,21 @@ class CompanionView(c: Context) : View(c) {
         }
     }
 
-    /** Motion profile per character: float amplitude, tilt, speed. */
+    /** Motion profile per character: breathing amplitude (fraction of
+     *  height — a few px at most), tilt degrees, speed. All values are
+     *  roughly a third of the old float so rest reads as stillness. */
     private fun profile(): Triple<Float, Float, Float> = when (CompanionChars.list[character].id) {
-        "dove", "owl" -> Triple(0.045f, 2.2f, 1.15f)
-        "cloud" -> Triple(0.06f, 1.2f, 0.7f)
-        "crescent", "star", "lantern" -> Triple(0.05f, 3.0f, 0.9f)
-        "snow", "talga", "cat", "date" -> Triple(0.035f, 2.6f, 1.25f)
-        "bird", "bee" -> Triple(0.055f, 3.2f, 1.45f)
-        "rabbit", "fox" -> Triple(0.045f, 2.8f, 1.35f)
-        "turtle", "moon" -> Triple(0.022f, 1.4f, 0.65f)
-        "penguin" -> Triple(0.03f, 3.4f, 1.1f)
-        "sun" -> Triple(0.05f, 2.4f, 0.95f)
-        "bead", "dome", "book" -> Triple(0.025f, 1.6f, 0.85f)
-        else -> Triple(0.03f, 1.8f, 0.95f)
+        "dove", "owl" -> Triple(0.014f, 1.0f, 0.65f)
+        "cloud" -> Triple(0.018f, 0.6f, 0.45f)
+        "crescent", "star", "lantern" -> Triple(0.015f, 1.2f, 0.55f)
+        "snow", "talga", "cat", "date" -> Triple(0.011f, 1.1f, 0.7f)
+        "bird", "bee" -> Triple(0.017f, 1.3f, 0.8f)
+        "rabbit", "fox" -> Triple(0.014f, 1.2f, 0.75f)
+        "turtle", "moon" -> Triple(0.008f, 0.7f, 0.4f)
+        "penguin" -> Triple(0.010f, 1.4f, 0.65f)
+        "sun" -> Triple(0.015f, 1.0f, 0.55f)
+        "bead", "dome", "book" -> Triple(0.009f, 0.8f, 0.5f)
+        else -> Triple(0.010f, 0.9f, 0.55f)
     }
 
     private data class Pose(
@@ -162,47 +170,51 @@ class CompanionView(c: Context) : View(c) {
     )
 
     private fun poseFor(m: CompanionMood, t: Float, amp: Float, tiltAmp: Float, speed: Float): Pose {
+        // Speaking: completely frozen. The cloud, its dots and the text
+        // must be rock-steady while the user reads.
+        if (still) return Pose(0f, 0f, 1f, 1f, 255, 0f,
+            if (m == CompanionMood.SLEEPY) 1f else 0f)
         val w = t * speed
         return when (m) {
             CompanionMood.NORMAL -> Pose(
-                dy = sin(w * 2.1f) * amp,
-                tilt = sin(w * 1.3f) * tiltAmp,
-                sx = 1f + sin(w * 2.1f + 1.2f) * 0.012f,
-                sy = 1f - sin(w * 2.1f + 1.2f) * 0.012f,
+                dy = sin(w * 1.1f) * amp,
+                tilt = sin(w * 0.7f) * tiltAmp,
+                sx = 1f + sin(w * 1.1f + 1.2f) * 0.006f,
+                sy = 1f - sin(w * 1.1f + 1.2f) * 0.006f,
                 alpha = 255, sparkle = 0f, droop = 0f
             )
             CompanionMood.HAPPY -> Pose(
-                dy = -abs(sin(w * 3.4f)) * amp * 1.7f,
-                tilt = sin(w * 3.4f) * tiltAmp * 1.5f,
-                sx = 1f + sin(w * 6.8f) * 0.03f,
-                sy = 1f - sin(w * 6.8f) * 0.03f,
-                alpha = 255, sparkle = 0.5f, droop = 0f
+                dy = sin(w * 1.7f) * amp * 1.3f,
+                tilt = sin(w * 1.1f) * tiltAmp * 1.3f,
+                sx = 1f + sin(w * 1.7f) * 0.01f,
+                sy = 1f - sin(w * 1.7f) * 0.01f,
+                alpha = 255, sparkle = 0.35f, droop = 0f
             )
             CompanionMood.CELEBRATE -> {
-                val hop = abs(sin(w * 4.6f))
+                val hop = abs(sin(w * 2.4f))
                 Pose(
-                    dy = -hop * amp * 2.6f,
-                    tilt = sin(w * 4.6f) * tiltAmp * 2.2f,
-                    sx = 1f + (1f - hop) * 0.07f,
-                    sy = 1f - (1f - hop) * 0.07f + hop * 0.04f,
-                    alpha = 255, sparkle = 1f, droop = 0f
+                    dy = -hop * amp * 2.4f,
+                    tilt = sin(w * 2.4f) * tiltAmp * 1.6f,
+                    sx = 1f + (1f - hop) * 0.03f,
+                    sy = 1f - (1f - hop) * 0.03f + hop * 0.02f,
+                    alpha = 255, sparkle = 0.8f, droop = 0f
                 )
             }
             CompanionMood.WORRIED -> Pose(
-                dy = sin(w * 2.6f) * amp * 0.5f,
-                tilt = sin(w * 11f) * 1.6f,
-                sx = 0.985f, sy = 1.015f,
+                dy = sin(w * 1.2f) * amp * 0.5f,
+                tilt = sin(w * 1.2f) * 1.2f,
+                sx = 0.992f, sy = 1.008f,
                 alpha = 255, sparkle = 0f, droop = 0.25f
             )
             CompanionMood.SLEEPY -> Pose(
-                dy = 0.035f + sin(w * 0.9f) * amp * 0.45f,
-                tilt = 4.5f + sin(w * 0.9f) * 1.4f,
-                sx = 1.02f, sy = 0.96f,
-                alpha = 225, sparkle = 0f, droop = 1f
+                dy = 0.02f + sin(w * 0.7f) * amp * 0.5f,
+                tilt = 4f + sin(w * 0.7f) * 0.8f,
+                sx = 1.01f, sy = 0.98f,
+                alpha = 235, sparkle = 0f, droop = 1f
             )
             CompanionMood.THINKING -> Pose(
-                dy = sin(w * 1.6f) * amp * 0.7f,
-                tilt = -5f + sin(w * 0.8f) * 2f,
+                dy = sin(w * 0.9f) * amp * 0.6f,
+                tilt = -4f + sin(w * 0.6f) * 1f,
                 sx = 1f, sy = 1f,
                 alpha = 255, sparkle = 0f, droop = 0.15f
             )
@@ -234,16 +246,15 @@ class CompanionView(c: Context) : View(c) {
             poseFor(mood, t, amp, tiltAmp, speed), ease
         )
 
-        // entrance / character-change pop with slight overshoot
-        val pf = if (reduceMotion) 1f else ((now() - popStart) / 420f).coerceIn(0f, 1f)
-        val pop = 0.6f + 0.4f * (1f - (1f - pf) * (1f - pf)) +
-            if (pf in 0.55f..1f) sin((pf - 0.55f) / 0.45f * PI.toFloat()) * 0.06f else 0f
+        // entrance / character-change: one smooth ease-in, no overshoot
+        val pf = if (reduceMotion) 1f else ((now() - popStart) / 300f).coerceIn(0f, 1f)
+        val pop = 0.85f + 0.15f * (1f - (1f - pf) * (1f - pf))
 
         val pad = w * 0.06f
         val boxW = w - pad * 2; val boxH = h - pad * 2
         val scale = minOf(boxW / bmp.width, boxH / bmp.height)
         val dw = bmp.width * scale; val dh = bmp.height * scale
-        val sway = if (reduceMotion) 0f else sin(t * speed * 1.7f) * w * 0.035f
+        val sway = if (reduceMotion || still) 0f else sin(t * speed * 0.9f) * w * 0.008f
         val cx = w / 2f + sway
         val baseY = h / 2f + pose.dy * h
         val left = cx - dw / 2f; val top = baseY - dh / 2f
@@ -266,7 +277,7 @@ class CompanionView(c: Context) : View(c) {
         canvas.restore()
 
         // celebration / happy sparkles
-        if (pose.sparkle > 0.05f && !reduceMotion) {
+        if (pose.sparkle > 0.05f && !reduceMotion && !still) {
             for (i in 0 until 7) {
                 val ph = t * 1.7f + i * 0.9f
                 val sx = cx + cos(ph) * dw * 0.52f
@@ -278,7 +289,7 @@ class CompanionView(c: Context) : View(c) {
         }
 
         // sleepy z's drifting up
-        if (pose.droop > 0.6f && !reduceMotion) {
+        if (pose.droop > 0.6f && !reduceMotion && !still) {
             for (i in 0 until 3) {
                 val ph = (t * 0.45f + i * 0.33f) % 1f
                 zPaint.textSize = h * (0.10f + ph * 0.07f)
