@@ -394,16 +394,19 @@ class MainActivity : Activity() {
         tileLp.gravity = Gravity.CENTER_HORIZONTAL
         box.addView(tile, tileLp)
         val name = ui.tv(
-            "يقين", 48f,
+            "يقين", 56f,
             if (ui.dark) pal.text else android.graphics.Color.WHITE, true
         )
+        // Same font and style as «يقين» on the download page
+        // (Amiri Bold), whatever UI font is selected.
+        Fonts.splashName(this)?.let { name.typeface = it }
         name.gravity = Gravity.CENTER
         box.addView(name, ui.lp(24))
         val line = View(this)
         line.background = ui.round(pal.gold, 999)
         val llp = LinearLayout.LayoutParams(ui.dp(72), ui.dp(4))
         // clear of the dots under «يقين» (ي/ق), never touching them
-        llp.topMargin = ui.dp(26)
+        llp.topMargin = ui.dp(34)
         llp.gravity = Gravity.CENTER_HORIZONTAL
         box.addView(line, llp)
         val tag = ui.tv(
