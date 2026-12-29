@@ -12,6 +12,7 @@ object Keys {
     const val THEME = "theme"
     const val MODE = "mode"
     const val LIVING = "living_theme"
+    const val THEME_CUSTOM = "theme_custom_color"
     const val UI_FONT = "ui_font"
     const val FONT_TRIED = "font_tried"
     const val SHAPE = "shape"

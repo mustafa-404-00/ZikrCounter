@@ -5,8 +5,58 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import java.net.HttpURLConnection
+import java.net.URL
 
 object Sounds {
+
+    class Cat(val name: String, val sub: String, val url: String)
+
+    private const val HOST = "https://raw.githubusercontent.com/mustafa-404-00/ZikrCounter/yaqeen-sounds/sounds/"
+
+    /** Mustaf's two salawat files, original quality, one-tap download. */
+    val catalog = listOf(
+        Cat("اللهم صل وسلم على نبينا محمد ١", "اختيار مصطفى • جودة أصلية", HOST + "dhikr-salawat-1.mp3.b64"),
+        Cat("اللهم صل وسلم على نبينا محمد ٢", "اختيار مصطفى • جودة أصلية", HOST + "dhikr-salawat-2.mp3.b64")
+    )
+
+    fun selectByName(c: Context, name: String): Boolean {
+        for (s in list(c)) if (s.second == name) {
+            Prefs.of(c).edit().putInt(Keys.SND_SEL, s.first).apply(); return true
+        }
+        return false
+    }
+
+    fun addHosted(c: Context, cat: Cat, done: (Boolean) -> Unit) {
+        val app = c.applicationContext
+        Thread {
+            var ok = false
+            var dest: File? = null
+            try {
+                val idx = Prefs.of(app).getInt(Keys.SND_NEXT, 0)
+                val con = URL(cat.url).openConnection() as HttpURLConnection
+                con.connectTimeout = 15000
+                con.readTimeout = 60000
+                con.setRequestProperty("User-Agent", "Mozilla/5.0")
+                if (con.responseCode == 200) {
+                    val bytes = Base64.decode(con.inputStream.bufferedReader().readText(), Base64.DEFAULT)
+                    val d = file(app, idx); dest = d
+                    FileOutputStream(d).use { it.write(bytes) }
+                    if (d.length() > 1000L) {
+                        Prefs.of(app).edit().putString(nameKey(idx), cat.name)
+                            .putInt(Keys.SND_NEXT, idx + 1).putInt(Keys.SND_SEL, idx).apply()
+                        ok = true
+                    } else d.delete()
+                }
+                con.disconnect()
+            } catch (e: Exception) { dest?.delete() }
+            Handler(Looper.getMainLooper()).post { done(ok) }
+        }.start()
+    }
+
 
     private fun dir(c: Context): File {
         val d = File(c.filesDir, "sounds")

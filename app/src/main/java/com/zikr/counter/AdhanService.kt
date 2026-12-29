@@ -106,9 +106,14 @@ class AdhanService : Service() {
         val at = i.getLongExtra("at", 0L)
         val pat = i.getLongExtra("pat", 0L)
         val key = type.toString() + "_" + pr + "_" + at
-        if (key == lastKey) return
+        if (key == lastKey || key == prefs.getString("ak_last_event", "")) return
         lastKey = key
-        if (System.currentTimeMillis() - at > 5 * 60000L) return
+        prefs.edit().putString("ak_last_event", key).apply()
+        val late = System.currentTimeMillis() - at
+        // Pre/post alerts are worthless late; the adhan itself still plays
+        // if the system delivered it late, instead of vanishing silently.
+        if (type != 1 && late > 5 * 60000L) return
+        if (type == 1 && late > 30 * 60000L) return
         if (!AdhanCfg.enabled(this, pr)) return
         val name = AdhanSchedule.label(this, pr, pat)
         if (type == 0) {
@@ -125,7 +130,7 @@ class AdhanService : Service() {
         }
     }
 
-    private fun pi(ev: AdhanSchedule.Event?): PendingIntent {
+    private fun pi(ev: AdhanSchedule.Event?, code: Int): PendingIntent {
         val i = Intent(this, AdhanService::class.java)
         i.action = "AD_EVENT"
         if (ev != null) {
@@ -136,27 +141,51 @@ class AdhanService : Service() {
         }
         val f = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return if (Build.VERSION.SDK_INT >= 26) {
-            PendingIntent.getForegroundService(this, 61, i, f)
+            PendingIntent.getForegroundService(this, code, i, f)
         } else {
-            PendingIntent.getService(this, 61, i, f)
+            PendingIntent.getService(this, code, i, f)
         }
     }
 
+    private fun showPi(): PendingIntent {
+        val f = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        return PendingIntent.getActivity(this, 63, Intent(this, MainActivity::class.java), f)
+    }
+
+    /**
+     * The adhan itself is scheduled as a real alarm clock: exempt from
+     * Doze batching and from the exact-alarm quota that frequent dhikr
+     * alarms consume (that quota is what delayed the adhan by minutes).
+     * Pre/post alerts keep their own exact alarm, so one missed event
+     * never breaks the chain for the next prayer.
+     */
     private fun scheduleNext() {
         val am = getSystemService(ALARM_SERVICE) as AlarmManager
-        var ev: AdhanSchedule.Event? = null
-        if (prefs.getBoolean(AK.ON, false)) {
-            ev = AdhanSchedule.upcoming(this, System.currentTimeMillis() + 2000L).firstOrNull()
-        }
-        if (ev == null) {
-            am.cancel(pi(null))
+        if (!prefs.getBoolean(AK.ON, false)) {
+            am.cancel(pi(null, 61))
+            am.cancel(pi(null, 62))
             return
         }
+        val events = AdhanSchedule.upcoming(this, System.currentTimeMillis() + 1000L)
+        val adhan = events.firstOrNull { it.type == 1 }
+        val alert = events.firstOrNull { it.type != 1 }
         try {
-            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ev.at, pi(ev))
+            if (adhan == null) {
+                am.cancel(pi(null, 61))
             } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ev.at, pi(ev))
+                am.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(adhan.at, showPi()), pi(adhan, 61)
+                )
+            }
+        } catch (e: Exception) {
+        }
+        try {
+            if (alert == null) {
+                am.cancel(pi(null, 62))
+            } else if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alert.at, pi(alert, 62))
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alert.at, pi(alert, 62))
             }
         } catch (e: Exception) {
         }
@@ -178,7 +207,8 @@ class AdhanService : Service() {
         if (l != null) prefs.unregisterOnSharedPreferenceChangeListener(l)
         try {
             val am = getSystemService(ALARM_SERVICE) as AlarmManager
-            am.cancel(pi(null))
+            am.cancel(pi(null, 61))
+            am.cancel(pi(null, 62))
         } catch (e: Exception) {
         }
         AdhanPlayer.stop(this)

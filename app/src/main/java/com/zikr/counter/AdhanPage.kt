@@ -113,6 +113,7 @@ object AdhanPage {
             AdhanService.sync(a)
         }
         root.addView(master, ui.lp(14))
+        root.addView(Reliability.card(a), ui.lp(14))
         root.addView(times(a), ui.lp(14))
 
         val re: () -> Unit = { refresh(a) }

@@ -8,7 +8,7 @@ object HomePage {
 
     private fun tile(a: MainActivity, num: String, label: String, col: Int): View {
         val ui = a.ui
-        val t = ui.card()
+        val t = ui.homeCard()
         t.gravity = Gravity.CENTER
         t.setPadding(ui.dp(8), ui.dp(14), ui.dp(8), ui.dp(14))
         val n = ui.tv(num, 24f, col, true)
@@ -30,6 +30,8 @@ object HomePage {
 
         root.addView(AdhanHero.build(a))
         val cal = ui.btn("التقويم الهجري والمناسبات", 1)
+        cal.background = ui.round(pal.card, 28)
+        cal.setTextColor(pal.accent)
         cal.setOnClickListener { a.openSub(HijriCalendarPage.build(a)) }
         root.addView(cal, ui.lp(12, ui.dp(50)))
         root.addView(HomePower.build(a), ui.lp(14))
@@ -48,7 +50,7 @@ object HomePage {
             Stats.sum(a, 7).toString(), Stats.sum(a, 30).toString(), Stats.total(a).toString()
         )
         val tlabs = arrayOf("آخر 7 أيام", "آخر 30 يوم", "الإجمالي")
-        val tcols = intArrayOf(pal.accent, pal.gold, pal.text)
+        val tcols = intArrayOf(pal.accent, pal.accent, pal.accent)
         for (i in 0 until 3) {
             val tp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             tp.marginStart = ui.dp(4)
@@ -58,23 +60,14 @@ object HomePage {
         root.addView(tiles, ui.lp(14))
 
         val more = ui.btn("عرض الإحصائيات الكاملة", 1)
+        more.background = ui.round(pal.card, 28)
+        more.setTextColor(pal.accent)
         more.setOnClickListener { a.openSub(StatsPage.build(a)) }
         root.addView(more, ui.lp(12, ui.dp(50)))
 
         // ------------------------------------------------ quick toggles
-        val quick = ui.card()
+        val quick = ui.homeCard()
         quick.addView(ui.tv("اختصارات سريعة", 19f, pal.text, true))
-        ui.addSwitch(
-            quick, "التذكير الصوتي", "شغّال في الخلفية على حسب جدولك",
-            prefs.getBoolean(Keys.R_ON, false)
-        ) { v -> a.setReminder(v) }
-        ui.addSwitch(
-            quick, "وضع كبار السن", "خط أكبر وأزرار أوضح",
-            prefs.getBoolean("elderly", false)
-        ) { v ->
-            Prefs.setBool(a, "elderly", v)
-            a.recreate()
-        }
         val reset = ui.btn("تصفير العدّاد الحالي", 2)
         reset.setOnClickListener {
             prefs.edit().putInt(Keys.COUNT, 0).apply()

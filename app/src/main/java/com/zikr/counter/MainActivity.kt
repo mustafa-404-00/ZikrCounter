@@ -35,18 +35,29 @@ class MainActivity : Activity() {
     var usageText: TextView? = null
     var homeHook: (() -> Unit)? = null
     private var subView: View? = null
-    private var skyView: PrayerSkyView? = null
+    private var livingView: LivingThemeView? = null
+    private var preserveGroups = false
+    private var countListenerOn = false
+    private var companion: CompanionOverlay? = null
+    private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val dhikrTick = object : Runnable {
+        override fun run() {
+            dhikrHandler.postDelayed(this, 1000)
+        }
+    }
     private var lastCount = -1
     private val countListener =
         SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
             if (key == Keys.COUNT) {
                 val v = sp.getInt(Keys.COUNT, 0)
-                val sky = skyView
-                if (sky != null && lastCount >= 0 && v > lastCount && sky.width > 0) {
-                    sky.burst(
-                        sky.width * (0.3f + Math.random().toFloat() * 0.4f),
-                        sky.height * 0.42f
-                    )
+                if (lastCount >= 0 && v > lastCount) {
+                    val liv = livingView
+                    if (liv != null && liv.width > 0) {
+                        liv.burst(
+                            liv.width * (0.3f + Math.random().toFloat() * 0.4f),
+                            liv.height * 0.42f
+                        )
+                    }
                 }
                 lastCount = v
             }
@@ -54,13 +65,15 @@ class MainActivity : Activity() {
 
     /** Golden star burst from the centre of a tapped card (Prayer Sky theme). */
     fun skyBurstFrom(v: View) {
-        val sky = skyView ?: return
         val loc = IntArray(2); v.getLocationOnScreen(loc)
-        val sloc = IntArray(2); sky.getLocationOnScreen(sloc)
-        sky.burst(
-            (loc[0] - sloc[0] + v.width / 2).toFloat(),
-            (loc[1] - sloc[1] + v.height / 2).toFloat()
-        )
+        val liv = livingView
+        if (liv != null) {
+            val lloc = IntArray(2); liv.getLocationOnScreen(lloc)
+            liv.burst(
+                (loc[0] - lloc[0] + v.width / 2).toFloat(),
+                (loc[1] - lloc[1] + v.height / 2).toFloat()
+            )
+        }
     }
     private var current = 0
 
@@ -90,7 +103,7 @@ class MainActivity : Activity() {
             Counters.ensure(this)
             ensureFont()
             ui = Ui(this)
-            buildShell(savedInstanceState?.getInt("page", 0) ?: 0)
+            buildShell(savedInstanceState?.getInt("page", 0) ?: 0, true)
             if (prefs.getBoolean(Keys.R_ON, false)) syncReminder()
         } catch (e: Throwable) {
             showCrash(Log.getStackTraceString(e))
@@ -116,10 +129,33 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        companion?.onForeground()
+        companion?.refresh(userTapped = false)
         val t = usageText
         if (t != null) t.text = usageStatus()
         val h = homeHook
         if (h != null) h()
+        // Every return to the app re-syncs both schedules from the single
+        // saved state, so a killed service or a permission change heals.
+        if (::prefs.isInitialized) {
+            if (prefs.getBoolean(AK.ON, false)) AdhanService.sync(this)
+            if (prefs.getBoolean(Keys.R_ON, false)) syncReminder()
+        }
+        dhikrHandler.removeCallbacks(dhikrTick)
+        dhikrHandler.post(dhikrTick)
+    }
+
+    override fun onPause() {
+        // Companion goes completely silent/still outside the app;
+        // adhan and voice reminder services are unaffected.
+        companion?.onBackground()
+        dhikrHandler.removeCallbacks(dhikrTick)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        companion?.onBackground()
+        super.onStop()
     }
 
     @Suppress("DEPRECATION")
@@ -181,7 +217,30 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = f
     }
 
-    private fun buildShell(start: Int) {
+    /**
+     * Rebuild the whole shell with the new appearance WITHOUT leaving
+     * the current tab and WITHOUT the splash: tapping a theme applies
+     * it right where the user stands. (recreate() replayed the splash
+     * and felt like being thrown out to the home page.)
+     */
+    fun refreshAppearance() {
+        val stay = current
+        val scrollY = (content.getChildAt(0) as? android.widget.ScrollView)?.scrollY ?: 0
+        ui = Ui(this)
+        cache.clear()
+        navPills.clear(); navIcons.clear(); navLabels.clear()
+        previews.clear()
+        livingView = null
+        preserveGroups = true
+        buildShell(stay, false)
+        if (scrollY > 0) {
+            content.post {
+                (content.getChildAt(0) as? android.widget.ScrollView)?.scrollTo(0, scrollY)
+            }
+        }
+    }
+
+    private fun buildShell(start: Int, splash: Boolean) {
         val pal = ui.pal
         applyChrome()
 
@@ -189,10 +248,13 @@ class MainActivity : Activity() {
         column.orientation = LinearLayout.VERTICAL
         column.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val root: View
-        if (ui.living == 1) {
+        if (ui.living > 0) {
             val frame = FrameLayout(this)
-            val sky = PrayerSkyView(this)
-            skyView = sky
+            // Living themes: layered scenes simulated in real time,
+            // tinted by the chosen theme identity.
+            val lv = LivingThemeView(this, ui.living, ui.pal)
+            livingView = lv
+            val sky: View = lv
             frame.addView(
                 sky,
                 FrameLayout.LayoutParams(
@@ -208,7 +270,7 @@ class MainActivity : Activity() {
                 )
             )
             lastCount = prefs.getInt(Keys.COUNT, 0)
-            prefs.registerOnSharedPreferenceChangeListener(countListener)
+            if (!countListenerOn) { prefs.registerOnSharedPreferenceChangeListener(countListener); countListenerOn = true }
             root = frame
         } else {
             column.setBackgroundColor(pal.bg)
@@ -260,11 +322,113 @@ class MainActivity : Activity() {
             )
         )
 
-        setContentView(root)
+        // Companion layer on top (avatar at top centre, no frame). The app
+        // layout underneath is untouched; switching it off removes it fully.
+        val outer = FrameLayout(this)
+        outer.addView(
+            root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        val comp = CompanionOverlay(this)
+        companion = comp
+        outer.addView(comp.root)
+        if (splash) outer.addView(buildSplash())
+        setContentView(outer)
         select(start.coerceIn(0, tabs.size - 1))
+        comp.refresh(userTapped = false)
+    }
+
+    /**
+     * Opening face with a clear identity: a SOLID opaque background
+     * (deep theme colour, never translucent — the old fade-in over a
+     * glass card colour let the home page and companion bleed through
+     * and everything overlapped), the app icon in its own tile, and
+     * «يقين» under it. It blocks touches, then fades out once.
+     */
+    private fun buildSplash(): View {
+        val pal = ui.pal
+        fun solid(col: Int): Int = android.graphics.Color.rgb(
+            android.graphics.Color.red(col),
+            android.graphics.Color.green(col),
+            android.graphics.Color.blue(col)
+        )
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        val top = if (ui.dark) solid(pal.bg)
+            else android.graphics.Color.parseColor("#3B2416")
+        val bottom = if (ui.dark) solid(pal.preview)
+            else android.graphics.Color.parseColor("#140B06")
+        val g = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(top, bottom)
+        )
+        box.background = g
+        box.isClickable = true
+        box.isFocusable = true
+        box.elevation = ui.dp(40).toFloat()
+        box.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        val tile = FrameLayout(this)
+        val tg = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(solid(pal.accent), solid(pal.accent2))
+        )
+        tg.cornerRadius = ui.dp(36).toFloat()
+        tile.background = tg
+        tile.elevation = ui.dp(12).toFloat()
+        val iconId = resources.getIdentifier("yaqeen_icon", "mipmap", packageName)
+        if (iconId != 0) {
+            val iv = android.widget.ImageView(this)
+            iv.setImageResource(iconId)
+            tile.addView(
+                iv,
+                FrameLayout.LayoutParams(ui.dp(118), ui.dp(118), Gravity.CENTER)
+            )
+        }
+        val tileLp = LinearLayout.LayoutParams(ui.dp(148), ui.dp(148))
+        tileLp.gravity = Gravity.CENTER_HORIZONTAL
+        box.addView(tile, tileLp)
+        val name = ui.tv(
+            "يقين", 56f,
+            if (ui.dark) pal.text else android.graphics.Color.WHITE, true
+        )
+        // Same font and style as «يقين» on the download page
+        // (Amiri Bold), whatever UI font is selected.
+        Fonts.splashName(this)?.let { name.typeface = it }
+        name.gravity = Gravity.CENTER
+        box.addView(name, ui.lp(24))
+        val line = View(this)
+        line.background = ui.round(pal.gold, 999)
+        val llp = LinearLayout.LayoutParams(ui.dp(72), ui.dp(4))
+        // clear of the dots under «يقين» (ي/ق), never touching them
+        llp.topMargin = ui.dp(34)
+        llp.gravity = Gravity.CENTER_HORIZONTAL
+        box.addView(line, llp)
+        val tag = ui.tv(
+            "رفيقك اليومي للذكر والصلاة", 15f,
+            if (ui.dark) pal.sub else android.graphics.Color.parseColor("#E8D9C4"),
+            false
+        )
+        tag.gravity = Gravity.CENTER
+        box.addView(tag, ui.lp(14))
+        box.postDelayed({
+            box.animate().alpha(0f).setDuration(280).withEndAction {
+                (box.parent as? ViewGroup)?.removeView(box)
+            }.start()
+        }, 1150)
+        return box
     }
 
     private fun select(i: Int) {
+        // Every page opens with all its sections folded; only an
+        // appearance refresh (theme/colour picked in place) keeps
+        // the section under the user's finger open.
+        if (preserveGroups) preserveGroups = false else Ui.foldAllGroups()
         current = i
         subView = null
         for (k in navPills.indices) {
@@ -274,6 +438,8 @@ class MainActivity : Activity() {
             navLabels[k].setTextColor(if (sel) ui.pal.accent else ui.pal.sub)
         }
         showPage(i)
+        companion?.setDensePage(i == 4)
+        companion?.onTab(i)
     }
 
     private fun pageView(i: Int): View {
@@ -319,14 +485,39 @@ class MainActivity : Activity() {
     }
 
     fun openSub(v: View) {
+        Ui.foldAllGroups()
         subView = v
         showView(v)
+        // Sub-pages are option-dense: the companion docks small and
+        // out of the way there instead of roaming over the controls.
+        companion?.setDensePage(true)
     }
 
     fun closeSub() {
+        Ui.foldAllGroups()
         subView = null
         showPage(current)
+        companion?.setDensePage(current == 4)
     }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        // The companion steps aside the moment the user touches the
+        // page itself, so it can never block a control or a word.
+        companion?.onUserTouch(ev)
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN ->
+                livingView?.ripple(ev.rawX, ev.rawY)
+            android.view.MotionEvent.ACTION_MOVE ->
+                livingView?.touch(ev.rawX, ev.rawY, false)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** Open a main tab (used by the companion's quick actions). */
+    fun openTab(i: Int) = select(i.coerceIn(0, tabs.size - 1))
+
+    fun companionRebuild() = companion?.rebuild()
+    fun companionRefresh() = companion?.refresh(userTapped = false)
 
     fun registerPreview(tv: TextView) {
         previews.add(tv)
@@ -378,10 +569,35 @@ class MainActivity : Activity() {
         }
     }
 
+    fun toggleDhikr() {
+        val on = !prefs.getBoolean(Keys.R_ON, false)
+        if (on && Sounds.list(this).isEmpty()) {
+            Toast.makeText(this, "ضيف ملف صوتي الأول من صفحة الذكر", Toast.LENGTH_LONG).show()
+            select(3)
+            return
+        }
+        setReminder(on)
+        Toast.makeText(
+            this,
+            if (on) "الذكر اشتغل — وكل " + prefs.getInt(Keys.R_MIN, 5) + " دقيقة هيتكرر"
+            else "الذكر اتقفل",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     fun setReminder(on: Boolean) {
         prefs.edit().putBoolean(Keys.R_ON, on).apply()
         if (on) askNotifications()
         syncReminder()
+        if (on) {
+            // Immediate feedback: play now, the interval counts from here.
+            try {
+                val i = Intent(this, ReminderService::class.java)
+                i.action = "PLAY"
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            } catch (e: Exception) {
+            }
+        }
     }
 
     fun syncReminder() {

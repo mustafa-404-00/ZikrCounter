@@ -90,6 +90,34 @@ object Fonts {
         return load(c, pairs[idx].head)
     }
 
+    private var splashTf: Typeface? = null
+
+    /**
+     * The splash wordmark «يقين» in Amiri Bold — the same font and
+     * style as the title on the download page — whatever UI font the
+     * user picked. A tiny subset (only the wordmark's letters) ships
+     * in assets as base64, so it is right from the very first open,
+     * before any font download.
+     */
+    fun splashName(c: Context): Typeface? {
+        splashTf?.let { return it }
+        return try {
+            val text = c.assets.open("amiri_yaqeen.b64")
+                .bufferedReader().readText()
+            val bytes = android.util.Base64.decode(text.trim(), android.util.Base64.DEFAULT)
+            val f = File(c.cacheDir, "amiri_yaqeen.ttf")
+            if (!f.exists() || f.length() != bytes.size.toLong()) {
+                f.writeBytes(bytes)
+            }
+            val base = Typeface.createFromFile(f)
+            val bold = Typeface.create(base, Typeface.BOLD)
+            splashTf = bold
+            bold
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun download(c: Context, idx: Int, done: (Boolean) -> Unit) {
         val app = c.applicationContext
         Thread {

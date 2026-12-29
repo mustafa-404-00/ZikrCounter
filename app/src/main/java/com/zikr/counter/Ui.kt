@@ -22,26 +22,46 @@ import android.widget.TextView
 class Ui(private val a: Activity) {
 
     companion object {
-        // folded by default in elderly mode (still one tap away)
-        private val ADVANCED_GROUPS = setOf(
-            "الألوان", "الإطار والخط", "الحركة", "الرمي والضغط", "الإخفاء التلقائي",
-            "صورة خلفية للدايرة", "ويدجت الشاشة الرئيسية", "جدول التشغيل", "وضع النوم",
-            "إمتى يشتغل وإمتى يسكت", "السلسلة والتشجيع", "الاهتزاز والصوت",
-            "الخط", "النسخ الاحتياطي", "النظام"
-        )
+        /**
+         * Every group on every page starts CLOSED — nothing opens by
+         * itself and distracts. The user taps a section to see inside.
+         * The only memory is across an appearance refresh (picking a
+         * theme/colour in place), so the section he is standing in
+         * stays open under his finger; switching pages folds all.
+         */
+        private val openGroups = HashSet<String>()
+        private val liveGroups = ArrayList<Triple<String, View, View>>()
+
+        fun foldAllGroups() {
+            openGroups.clear()
+            for ((_, body, arrow) in liveGroups) {
+                body.visibility = View.GONE
+                arrow.rotation = 0f
+            }
+        }
     }
 
     private val p0 = Prefs.of(a)
     val d: Float = a.resources.displayMetrics.density
     val black: Boolean = p0.getInt(Keys.MODE, 0) == 3
-    /** Living theme: 0 = none, 1 = Prayer Sky. */
-    val living: Int = p0.getInt(Keys.LIVING, 0)
+    /** Living theme: 0 none, 1 Prayer Sky, 2 Mihrab, 3 Garden, 4 Sea. */
+    val living: Int = p0.getInt(Keys.LIVING, 0).coerceIn(0, 4)
     /** Elderly mode: bigger text/targets, clearer contrast, advanced groups folded. */
     val elderly: Boolean = p0.getBoolean("elderly", false)
     val fontScale: Float = if (elderly) 1.3f else 1f
-    val dark: Boolean = living == 1 || computeDark()
-    val pal: Pal = if (living == 1) Themes.skyPal()
-    else Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
+    val dark: Boolean = living > 0 || computeDark()
+    val pal: Pal = run {
+        val idx = p0.getInt(Keys.THEME, 0)
+        val custom = p0.getInt(Keys.THEME_CUSTOM, 0)
+        when {
+            living > 0 && idx == Themes.CUSTOM && custom != 0 ->
+                Themes.livingPalCustom(custom)
+            living > 0 -> Themes.livingPal(idx)
+            idx == Themes.CUSTOM && custom != 0 ->
+                Themes.buildCustom(custom, dark, black)
+            else -> Themes.build(idx, dark, black)
+        }
+    }
     val bodyFace: Typeface = Fonts.body(a) ?: Typeface.create("sans-serif", Typeface.NORMAL)
     val headFace: Typeface = Fonts.head(a) ?: Typeface.create("sans-serif-black", Typeface.NORMAL)
     private val boldFace: Typeface = Typeface.create(bodyFace, Typeface.BOLD)
@@ -101,7 +121,7 @@ class Ui(private val a: Activity) {
     fun pageRoot(): LinearLayout {
         val r = LinearLayout(a)
         r.orientation = LinearLayout.VERTICAL
-        r.setPadding(dp(16), dp(20), dp(16), dp(28))
+        r.setPadding(dp(14), dp(14), dp(14), dp(20))
         return r
     }
 
@@ -136,10 +156,21 @@ class Ui(private val a: Activity) {
         return box
     }
 
+    /** One unified surface for every home card below the adhan hero:
+        the selected theme palette, nothing card-specific. */
+    fun homeCard(): LinearLayout {
+        val l = LinearLayout(a)
+        l.orientation = LinearLayout.VERTICAL
+        l.background = round(pal.card, pal.radius + 4, pal.line)
+        l.elevation = dp(3).toFloat()
+        l.setPadding(dp(18), dp(16), dp(18), dp(16))
+        return l
+    }
+
     fun card(): LinearLayout {
         val l = LinearLayout(a)
         l.orientation = LinearLayout.VERTICAL
-        l.background = round(pal.card, 24)
+        l.background = round(pal.card, pal.radius, pal.line)
         if (!dark) l.elevation = dp(2).toFloat()
         l.setPadding(dp(16), dp(16), dp(16), dp(16))
         return l
@@ -158,7 +189,7 @@ class Ui(private val a: Activity) {
         val head = LinearLayout(a)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(16), dp(if (elderly) 18 else 14), dp(16), dp(if (elderly) 18 else 14))
+        head.setPadding(dp(14), dp(if (elderly) 16 else 10), dp(14), dp(if (elderly) 16 else 10))
 
         if (iconSpec != null) {
             val tile = FrameLayout(a)
@@ -167,35 +198,44 @@ class Ui(private val a: Activity) {
                 ic(iconSpec, pal.accent),
                 FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
             )
-            val tp = LinearLayout.LayoutParams(dp(44), dp(44))
+            val tp = LinearLayout.LayoutParams(dp(38), dp(38))
             tp.marginEnd = dp(12)
             head.addView(tile, tp)
         }
 
         val titles = LinearLayout(a)
         titles.orientation = LinearLayout.VERTICAL
-        titles.addView(tv(title, 19f, pal.text, true))
+        titles.addView(tv(title, 17.5f, pal.text, true))
         if (sub != null) titles.addView(note(sub))
         head.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val arrow = ic(Icons.CHEVRON, pal.sub)
-        arrow.rotation = if (expanded) 180f else 0f
+        arrow.rotation = 0f
         head.addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)))
 
         val body = LinearLayout(a)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(16), 0, dp(16), dp(16))
+        body.setPadding(dp(14), 0, dp(14), dp(12))
         build(body)
-        val startOpen = expanded && !(elderly && title in ADVANCED_GROUPS)
+        // Closed by default on every page, whatever the caller asked;
+        // only a section the user himself opened (and is still
+        // standing in across an appearance refresh) starts open.
+        val startOpen = title in openGroups
         body.visibility = if (startOpen) View.VISIBLE else View.GONE
         arrow.rotation = if (startOpen) 180f else 0f
+        liveGroups.removeAll { it.second === body }
+        liveGroups.add(Triple(title, body, arrow))
 
         head.setOnClickListener {
             val open = body.visibility != View.VISIBLE
+            if (open) openGroups.add(title) else openGroups.remove(title)
             if (open) {
                 body.alpha = 0f
+                body.scaleY = 0.92f
+                body.pivotY = 0f
                 body.visibility = View.VISIBLE
-                body.animate().alpha(1f).setDuration(200).start()
+                body.animate().alpha(1f).scaleY(1f).setDuration(260)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
             } else {
                 body.visibility = View.GONE
             }
@@ -214,6 +254,7 @@ class Ui(private val a: Activity) {
         limit: Int,
         start: Int,
         fmt: (Int) -> String,
+        onDone: ((Int) -> Unit)? = null,
         onChange: (Int) -> Unit
     ) {
         val row = LinearLayout(a)
@@ -236,9 +277,9 @@ class Ui(private val a: Activity) {
             }
 
             override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) { onDone?.invoke(bar.progress) }
         })
-        box.addView(row, lp(14))
+        box.addView(row, lp(10))
         box.addView(bar)
     }
 
@@ -252,7 +293,7 @@ class Ui(private val a: Activity) {
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(0, dp(if (elderly) 14 else 9), 0, dp(if (elderly) 14 else 9))
+        row.setPadding(0, dp(if (elderly) 12 else 6), 0, dp(if (elderly) 12 else 6))
 
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
@@ -263,7 +304,7 @@ class Ui(private val a: Activity) {
         if (elderly) { sw.scaleX = 1.25f; sw.scaleY = 1.25f }
         sw.isChecked = checked
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        sw.thumbTintList = ColorStateList(states, intArrayOf(pal.accent, c("#B8C0BC")))
+        sw.thumbTintList = ColorStateList(states, intArrayOf(pal.accent, pal.sub))
         sw.trackTintList = ColorStateList(
             states,
             intArrayOf(withAlpha(pal.accent, 110), withAlpha(pal.sub, 90))
@@ -283,7 +324,7 @@ class Ui(private val a: Activity) {
         selected: Int,
         onPick: (Int) -> Unit
     ) {
-        box.addView(tv(title, 15.5f, pal.text, false), lp(14))
+        box.addView(tv(title, 15f, pal.text, false), lp(10))
 
         val wrap = LinearLayout(a)
         wrap.orientation = LinearLayout.HORIZONTAL
@@ -294,7 +335,7 @@ class Ui(private val a: Activity) {
         for (i in options.indices) {
             val ch = tv(options[i], 13.5f, pal.text, false)
             ch.gravity = Gravity.CENTER
-            ch.setPadding(dp(4), dp(if (elderly) 15 else 10), dp(4), dp(if (elderly) 15 else 10))
+            ch.setPadding(dp(2), dp(if (elderly) 13 else 8), dp(2), dp(if (elderly) 13 else 8))
             wrap.addView(ch, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             chips.add(ch)
         }
@@ -314,12 +355,16 @@ class Ui(private val a: Activity) {
                 onPick(i)
             }
         }
-        box.addView(wrap, lp(8))
+        box.addView(wrap, lp(6))
     }
 
     // kind: 0 = filled, 1 = tonal, 2 = danger tonal
     fun btn(label: String, kind: Int): Button {
-        val b = Button(a)
+        val b = object : Button(a) {
+            override fun performClick(): Boolean {
+                    return super.performClick()
+            }
+        }
         b.text = label
         b.textSize = 15f * fontScale
         b.typeface = boldFace

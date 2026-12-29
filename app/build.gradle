@@ -54,3 +54,40 @@ android {
         jvmTarget = '17'
     }
 }
+
+// CI only: publish the built APK to the fixed yaqeen-apk branch so it
+// can be downloaded directly without a GitHub sign-in. Never fails the build.
+tasks.register('publishApk') {
+    doLast {
+        if (System.getenv('GITHUB_ACTIONS') == 'true') try {
+            def apk = file("$buildDir/outputs/apk/release/app-release.apk")
+            if (!apk.exists()) throw new RuntimeException('apk missing')
+            def wt = new File('/tmp/yaqeen-apk-wt')
+            def run = { List cmd ->
+                def p = new ProcessBuilder(cmd).directory(rootDir)
+                    .redirectErrorStream(true).start()
+                def out = p.inputStream.text
+                if (p.waitFor() != 0) throw new RuntimeException(cmd.take(4).join(' ') + ' failed')
+                out
+            }
+            run(['git', 'config', 'user.email', 'actions@github.com'])
+            run(['git', 'config', 'user.name', 'github-actions'])
+            try { run(['git', 'worktree', 'remove', '--force', wt.path]) } catch (Exception ignored) {}
+            def hasBranch = true
+            try { run(['git', 'fetch', 'origin', 'yaqeen-apk']) } catch (Exception e) { hasBranch = false }
+            if (hasBranch) {
+                run(['git', 'worktree', 'add', '-B', 'yaqeen-apk', wt.path, 'origin/yaqeen-apk'])
+            } else {
+                run(['git', 'worktree', 'add', '--orphan', '-b', 'yaqeen-apk', wt.path])
+            }
+            new File(wt, 'yaqeen.apk').bytes = apk.bytes
+            run(['git', '-C', wt.path, 'add', 'yaqeen.apk'])
+            run(['git', '-C', wt.path, 'commit', '-m', 'APK ' + System.getenv('GITHUB_RUN_NUMBER')])
+            run(['git', '-C', wt.path, 'push', 'origin', 'HEAD:yaqeen-apk'])
+            println '::warning::publishApk done'
+        } catch (Throwable e) {
+            println '::warning::publishApk skipped: ' + e.message
+        }
+    }
+}
+afterEvaluate { tasks.named('assembleRelease') { finalizedBy tasks.named('publishApk') } }

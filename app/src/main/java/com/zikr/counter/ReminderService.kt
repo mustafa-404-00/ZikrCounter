@@ -33,10 +33,8 @@ class ReminderService : Service() {
     private var nextPlay: Runnable? = null
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
-    private val fallback = Runnable {
-        fire()
-        scheduleNext(anchored = true)
-    }
+    private var fallbackAt = 0L
+    private val fallback = Runnable { fireSlot(fallbackAt) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -48,10 +46,15 @@ class ReminderService : Service() {
 
         val l = object : SharedPreferences.OnSharedPreferenceChangeListener {
             override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
-                // Only the interval (or switching on/off) moves the next
-                // reminder. Volume/repeat/gap/etc. apply at the next fire;
-                // rescheduling on every slider tick kept postponing it.
-                if (key == Keys.R_ON || key == Keys.R_MIN) {
+                // One state, immediate sync: any setting that affects the
+                // reminder reschedules it from the moment of the edit.
+                val affects = key == Keys.R_ON || key == Keys.R_MIN ||
+                    key == Keys.R_REPEAT || key == Keys.R_GAP || key == Keys.R_VOL ||
+                    key == Keys.SND_SEL || key == Keys.SND_ROT ||
+                    key == Keys.R_WIN || key == Keys.R_SCREEN || key == Keys.R_QUIET ||
+                    key == Keys.R_AUTO || key == K4.W_FROM || key == K4.W_TO ||
+                    key == K4.SLEEP || key == K4.S_FROM || key == K4.S_TO
+                if (affects) {
                     if (!prefs.getBoolean(Keys.R_ON, false)) {
                         stopSelf()
                     } else {
@@ -76,8 +79,7 @@ class ReminderService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == "FIRE") {
-            fire()
-            scheduleNext(anchored = true)
+            fireSlot(intent.getLongExtra("at", 0L))
         } else if (action == "PLAY") {
             playNow()
         } else if (action == "STOP") {
@@ -124,9 +126,10 @@ class ReminderService : Service() {
         }
     }
 
-    private fun firePi(): PendingIntent {
+    private fun firePi(at: Long = 0L): PendingIntent {
         val i = Intent(this, ReminderService::class.java)
         i.action = "FIRE"
+        i.putExtra("at", at)
         val f = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         return if (Build.VERSION.SDK_INT >= 26) {
             PendingIntent.getForegroundService(this, 11, i, f)
@@ -143,16 +146,25 @@ class ReminderService : Service() {
         val at = when {
             // keep the already-pending alarm (app reopen, service restart)
             !force && !anchored && saved > now -> saved
-            // next slot counted from the previous slot, not from whenever
-            // this code happened to run: no drift, no skipped/doubled fires
-            anchored && saved > 0L && saved + ms > now -> saved + ms
+            // next slot counted from the previous slot on the same grid,
+            // even if delivery was late: no drift, no skipped/doubled fires
+            anchored && saved > 0L -> {
+                var t = saved + ms
+                while (t <= now) t += ms
+                t
+            }
             else -> now + ms
         }
         prefs.edit().putLong("r_next_at", at).apply()
+        // Dual path, one slot: an in-process timer while this foreground
+        // service lives, plus an exact alarm that wakes us if the process
+        // was killed. fireSlot() dedupes by slot, so it can never double.
         handler.removeCallbacks(fallback)
+        fallbackAt = at
+        handler.postDelayed(fallback, maxOf(250L, at - System.currentTimeMillis()))
         val am = getSystemService(ALARM_SERVICE) as AlarmManager
-        val pi = firePi()
-        am.cancel(pi)
+        val pi = firePi(at)
+        am.cancel(firePi())
         try {
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
@@ -160,7 +172,6 @@ class ReminderService : Service() {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             }
         } catch (e: Exception) {
-            handler.postDelayed(fallback, maxOf(1000L, at - System.currentTimeMillis()))
         }
     }
 
@@ -170,6 +181,18 @@ class ReminderService : Service() {
         if (prefs.getBoolean(Keys.HIDE_GAMES, true) && Fg.isGame(this, pkg)) return true
         val hidden = prefs.getStringSet(Keys.HIDE_APPS, null)
         return hidden != null && hidden.contains(pkg)
+    }
+
+    private fun fireSlot(at: Long) {
+        if (!prefs.getBoolean(Keys.R_ON, false)) {
+            stopSelf()
+            return
+        }
+        // The same slot may arrive from both the timer and the alarm.
+        if (at > 0L && at == prefs.getLong("r_last_fired", 0L)) return
+        if (at > 0L) prefs.edit().putLong("r_last_fired", at).apply()
+        fire()
+        scheduleNext(anchored = true)
     }
 
     private fun fire() {
@@ -299,6 +322,9 @@ class ReminderService : Service() {
     override fun onDestroy() {
         instance = null
         handler.removeCallbacks(fallback)
+        if (!prefs.getBoolean(Keys.R_ON, false)) {
+            prefs.edit().putLong("r_next_at", 0L).apply()
+        }
         try {
             val am = getSystemService(ALARM_SERVICE) as AlarmManager
             am.cancel(firePi())

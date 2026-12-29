@@ -12,18 +12,15 @@ object HomeWird {
         val min = maxOf(1, a.prefs.getInt(K2.DAILY_MIN, 33))
         val today = Stats.today(a)
         val frac = minOf(1f, today.toFloat() / min)
-        val soft = ui.withAlpha(Color.WHITE, 215)
+        val soft = ui.pal.sub
 
-        val row = LinearLayout(a)
+        val row = ui.homeCard()
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.background = SkyDrawable(SkyPhase.now(a), 2, ui.d, ui.dp(28).toFloat())
-        row.elevation = ui.dp(3).toFloat()
-        row.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16))
 
         val ring = RingView(
             a, frac, (frac * 100).toInt().toString() + "%",
-            Color.WHITE, ui.withAlpha(Color.WHITE, 70), ui.headFace
+            ui.pal.accent, ui.pal.chip, ui.headFace
         )
         row.addView(ring, LinearLayout.LayoutParams(ui.dp(76), ui.dp(76)))
 
@@ -35,7 +32,7 @@ object HomeWird {
             else -> "فاضل " + (min - today) + " عدّة وتكمّل وردك"
         }
         texts.addView(ui.tv("وردك النهارده", 13.5f, soft, false))
-        texts.addView(ui.tv(today.toString() + " / " + min, 26f, Color.WHITE, true), ui.lp(2))
+        texts.addView(ui.tv(today.toString() + " / " + min, 26f, ui.pal.text, true), ui.lp(2))
         texts.addView(ui.tv(msg, 13f, soft, false), ui.lp(2))
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.marginStart = ui.dp(16)
