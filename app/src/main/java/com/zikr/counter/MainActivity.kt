@@ -310,47 +310,78 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Elegant opening face: app icon + «يقين», ~1.15s, then a smooth fade
-     * into home. Purely visual — adhan/dhikr sync already ran in onCreate.
+     * Opening face with a clear identity: a SOLID opaque background
+     * (deep theme colour, never translucent — the old fade-in over a
+     * glass card colour let the home page and companion bleed through
+     * and everything overlapped), the app icon in its own tile, and
+     * «يقين» under it. It blocks touches, then fades out once.
      */
     private fun buildSplash(): View {
         val pal = ui.pal
+        fun solid(col: Int): Int = android.graphics.Color.rgb(
+            android.graphics.Color.red(col),
+            android.graphics.Color.green(col),
+            android.graphics.Color.blue(col)
+        )
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
         box.gravity = Gravity.CENTER
+        val top = if (ui.dark) solid(pal.bg)
+            else android.graphics.Color.parseColor("#0B2E25")
+        val bottom = if (ui.dark) solid(pal.preview)
+            else android.graphics.Color.parseColor("#0E4636")
         val g = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-            intArrayOf(pal.bg, pal.card)
+            intArrayOf(top, bottom)
         )
         box.background = g
+        box.isClickable = true
+        box.isFocusable = true
+        box.elevation = ui.dp(40).toFloat()
         box.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         )
+        val tile = FrameLayout(this)
+        val tg = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(solid(pal.accent), solid(pal.accent2))
+        )
+        tg.cornerRadius = ui.dp(36).toFloat()
+        tile.background = tg
+        tile.elevation = ui.dp(12).toFloat()
         val iconId = resources.getIdentifier("yaqeen_icon", "mipmap", packageName)
         if (iconId != 0) {
             val iv = android.widget.ImageView(this)
             iv.setImageResource(iconId)
-            iv.elevation = ui.dp(12).toFloat()
-            box.addView(iv, LinearLayout.LayoutParams(ui.dp(132), ui.dp(132)))
+            tile.addView(
+                iv,
+                FrameLayout.LayoutParams(ui.dp(118), ui.dp(118), Gravity.CENTER)
+            )
         }
-        val name = ui.tv("يقين", 44f, pal.text, true)
+        val tileLp = LinearLayout.LayoutParams(ui.dp(148), ui.dp(148))
+        tileLp.gravity = Gravity.CENTER_HORIZONTAL
+        box.addView(tile, tileLp)
+        val name = ui.tv(
+            "يقين", 48f,
+            if (ui.dark) pal.text else android.graphics.Color.WHITE, true
+        )
         name.gravity = Gravity.CENTER
-        box.addView(name, ui.lp(22))
+        box.addView(name, ui.lp(24))
         val line = View(this)
         line.background = ui.round(pal.gold, 999)
         val llp = LinearLayout.LayoutParams(ui.dp(72), ui.dp(4))
         llp.topMargin = ui.dp(12)
         llp.gravity = Gravity.CENTER_HORIZONTAL
         box.addView(line, llp)
-        val tag = ui.tv("رفيقك اليومي للذكر والصلاة", 15f, pal.sub, false)
+        val tag = ui.tv(
+            "رفيقك اليومي للذكر والصلاة", 15f,
+            if (ui.dark) pal.sub else android.graphics.Color.parseColor("#CDE8DC"),
+            false
+        )
         tag.gravity = Gravity.CENTER
         box.addView(tag, ui.lp(14))
-        box.alpha = 0f
-        box.scaleX = 0.98f
-        box.scaleY = 0.98f
-        box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).start()
         box.postDelayed({
-            box.animate().alpha(0f).setDuration(350).withEndAction {
+            box.animate().alpha(0f).setDuration(280).withEndAction {
                 (box.parent as? ViewGroup)?.removeView(box)
             }.start()
         }, 1150)
@@ -367,6 +398,7 @@ class MainActivity : Activity() {
             navLabels[k].setTextColor(if (sel) ui.pal.accent else ui.pal.sub)
         }
         showPage(i)
+        companion?.setDensePage(i == 4)
         companion?.onTab(i)
     }
 
@@ -415,11 +447,22 @@ class MainActivity : Activity() {
     fun openSub(v: View) {
         subView = v
         showView(v)
+        // Sub-pages are option-dense: the companion docks small and
+        // out of the way there instead of roaming over the controls.
+        companion?.setDensePage(true)
     }
 
     fun closeSub() {
         subView = null
         showPage(current)
+        companion?.setDensePage(current == 4)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        // The companion steps aside the moment the user touches the
+        // page itself, so it can never block a control or a word.
+        companion?.onUserTouch(ev)
+        return super.dispatchTouchEvent(ev)
     }
 
     /** Open a main tab (used by the companion's quick actions). */

@@ -40,7 +40,7 @@ class Ui(private val a: Activity) {
     val elderly: Boolean = p0.getBoolean("elderly", false)
     val fontScale: Float = if (elderly) 1.3f else 1f
     val dark: Boolean = living == 1 || computeDark()
-    val pal: Pal = if (living == 1) Themes.skyPal()
+    val pal: Pal = if (living == 1) Themes.skyPal(p0.getInt(Keys.THEME, 0))
     else Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
     val bodyFace: Typeface = Fonts.body(a) ?: Typeface.create("sans-serif", Typeface.NORMAL)
     val headFace: Typeface = Fonts.head(a) ?: Typeface.create("sans-serif-black", Typeface.NORMAL)
@@ -141,7 +141,7 @@ class Ui(private val a: Activity) {
     fun homeCard(): LinearLayout {
         val l = LinearLayout(a)
         l.orientation = LinearLayout.VERTICAL
-        l.background = round(pal.card, 28)
+        l.background = round(pal.card, 28, pal.line)
         l.elevation = dp(3).toFloat()
         l.setPadding(dp(18), dp(16), dp(18), dp(16))
         return l
@@ -150,7 +150,7 @@ class Ui(private val a: Activity) {
     fun card(): LinearLayout {
         val l = LinearLayout(a)
         l.orientation = LinearLayout.VERTICAL
-        l.background = round(pal.card, 24)
+        l.background = round(pal.card, 24, pal.line)
         if (!dark) l.elevation = dp(2).toFloat()
         l.setPadding(dp(16), dp(16), dp(16), dp(16))
         return l
@@ -277,7 +277,7 @@ class Ui(private val a: Activity) {
         if (elderly) { sw.scaleX = 1.25f; sw.scaleY = 1.25f }
         sw.isChecked = checked
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        sw.thumbTintList = ColorStateList(states, intArrayOf(pal.accent, c("#B8C0BC")))
+        sw.thumbTintList = ColorStateList(states, intArrayOf(pal.accent, pal.sub))
         sw.trackTintList = ColorStateList(
             states,
             intArrayOf(withAlpha(pal.accent, 110), withAlpha(pal.sub, 90))

@@ -1,6 +1,9 @@
 package com.zikr.counter
 
 import android.graphics.Color
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 
 class Pal(
     val name: String,
@@ -18,83 +21,149 @@ class Pal(
     val line: Int
 )
 
-class Fam(val name: String, val accent: Int)
+/**
+ * One curated theme family. [accent]/[accent2] are a hand-picked pair
+ * (never a hue rotation — that is what made the old colours look
+ * random), and [tintHue] is the hue every neutral surface is tinted
+ * toward, so background, cards, chips, lines and text always belong
+ * to the same family as the accent.
+ */
+class Fam(
+    val name: String,
+    val accent: Int,
+    val accent2: Int,
+    val tintHue: Float
+)
 
 object Themes {
+
+    // Index order is stable: an existing saved choice keeps its hue
+    // family (0 emerald … 9 slate), the two new families are appended.
     val fams: List<Fam> = listOf(
-        Fam("Emerald", Color.parseColor("#059669")),
-        Fam("Ocean", Color.parseColor("#0891B2")),
-        Fam("Sapphire", Color.parseColor("#2563EB")),
-        Fam("Orchid", Color.parseColor("#9333EA")),
-        Fam("Rose", Color.parseColor("#E11D48")),
-        Fam("Amber", Color.parseColor("#D97706")),
-        Fam("Sand", Color.parseColor("#A98467")),
-        Fam("Forest", Color.parseColor("#4D7C0F")),
-        Fam("Ruby", Color.parseColor("#B91C1C")),
-        Fam("Slate", Color.parseColor("#475569"))
+        Fam("زمردي", c("#0E7C5B"), c("#C9A24B"), 162f),
+        Fam("محيطي", c("#0E7490"), c("#14B8A6"), 193f),
+        Fam("ياقوت أزرق", c("#1D4ED8"), c("#7C9EFF"), 224f),
+        Fam("بنفسجي", c("#7C3AED"), c("#D977C5"), 262f),
+        Fam("وردي", c("#BE3455"), c("#E879A6"), 343f),
+        Fam("كهرماني", c("#B45309"), c("#D9A404"), 32f),
+        Fam("رملي", c("#8A6D4B"), c("#C9A24B"), 36f),
+        Fam("غابة", c("#3F7A1E"), c("#A3B81C"), 96f),
+        Fam("عقيقي", c("#B91C1C"), c("#EA7A28"), 4f),
+        Fam("حجري", c("#475569"), c("#38A3C7"), 215f),
+        Fam("ليلي ذهبي", c("#A87E14"), c("#31517D"), 222f),
+        Fam("نعناعي", c("#0F766E"), c("#E0A81C"), 174f)
     )
+
+    private fun c(hex: String): Int = Color.parseColor(hex)
 
     private fun hsv(h: Float, s: Float, v: Float): Int {
         var hh = h % 360f
         if (hh < 0f) hh += 360f
-        return Color.HSVToColor(floatArrayOf(hh, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)))
+        return Color.HSVToColor(
+            floatArrayOf(hh, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))
+        )
     }
 
-    /** Glass palette used over the living Prayer Sky background. */
-    fun skyPal(): Pal = Pal(
-        "Prayer Sky", true,
-        Color.parseColor("#0A1430"),
-        Color.argb(148, 10, 18, 40),
-        Color.parseColor("#F7F0DC"),
-        Color.parseColor("#C9D4E8"),
-        Color.parseColor("#E6B94A"),
-        Color.parseColor("#F0A35E"),
-        Color.parseColor("#231600"),
-        Color.parseColor("#E6B94A"),
-        Color.parseColor("#101E42"),
-        Color.argb(96, 22, 36, 72),
-        Color.argb(72, 255, 255, 255)
+    /** Blend [col] toward [target] by [f] (0 = col, 1 = target). */
+    private fun mix(col: Int, target: Int, f: Float): Int = Color.rgb(
+        (Color.red(col) + (Color.red(target) - Color.red(col)) * f).toInt(),
+        (Color.green(col) + (Color.green(target) - Color.green(col)) * f).toInt(),
+        (Color.blue(col) + (Color.blue(target) - Color.blue(col)) * f).toInt()
     )
 
+    private fun luminance(col: Int): Double {
+        fun lin(v: Int): Double {
+            val x = v / 255.0
+            return if (x <= 0.03928) x / 12.92 else ((x + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * lin(Color.red(col)) +
+            0.7152 * lin(Color.green(col)) +
+            0.0722 * lin(Color.blue(col))
+    }
+
+    private fun contrast(a: Int, b: Int): Double {
+        val la = luminance(a); val lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    /** Readable ink on top of [accent]: whichever of white / deep ink
+     *  actually contrasts more, computed — never guessed. */
+    private fun onAccentFor(accent: Int): Int {
+        val ink = c("#171106")
+        return if (contrast(accent, Color.WHITE) >= contrast(accent, ink))
+            Color.WHITE else ink
+    }
+
+    /**
+     * Prayer Sky glass palette, now tinted by the chosen theme: the
+     * living sky stays, but accent, buttons, navigation and card tint
+     * follow the theme the user picked instead of ignoring it.
+     */
+    fun skyPal(famIdx: Int): Pal {
+        val f = fams[famIdx.coerceIn(0, fams.size - 1)]
+        val accent = mix(f.accent, Color.WHITE, 0.38f)
+        val cardBase = hsv(f.tintHue, 0.45f, 0.16f)
+        val chipBase = hsv(f.tintHue, 0.40f, 0.24f)
+        return Pal(
+            f.name, true,
+            hsv(f.tintHue, 0.55f, 0.13f),
+            Color.argb(168, Color.red(cardBase), Color.green(cardBase),
+                Color.blue(cardBase)),
+            c("#F8F3E4"),
+            hsv(f.tintHue, 0.14f, 0.84f),
+            accent,
+            mix(f.accent2, Color.WHITE, 0.30f),
+            onAccentFor(accent),
+            c("#E6B94A"),
+            hsv(f.tintHue, 0.50f, 0.18f),
+            Color.argb(110, Color.red(chipBase), Color.green(chipBase),
+                Color.blue(chipBase)),
+            Color.argb(80, 255, 255, 255)
+        )
+    }
+
+    /**
+     * Build the full token set for one family. Every neutral is the
+     * family hue at a fixed, quiet saturation/value step, so light,
+     * dark and black modes are the same theme at three depths — not
+     * three unrelated colour schemes.
+     */
     fun build(famIdx: Int, dark: Boolean, black: Boolean): Pal {
         val f = fams[famIdx.coerceIn(0, fams.size - 1)]
-        val h = FloatArray(3)
-        Color.colorToHSV(f.accent, h)
-        val hue = h[0]
-        val sat = h[1]
-        val value = h[2]
-
+        val h = f.tintHue
         if (!dark) {
             return Pal(
                 f.name, false,
-                hsv(hue, 0.04f, 0.97f),
-                Color.WHITE,
-                hsv(hue, 0.35f, 0.13f),
-                hsv(hue, 0.14f, 0.46f),
+                hsv(h, 0.055f, 0.968f),          // bg: whisper of the hue
+                Color.WHITE,                     // card
+                hsv(h, 0.32f, 0.115f),           // text
+                hsv(h, 0.16f, 0.40f),            // sub
                 f.accent,
-                hsv(hue + 32f, sat, value * 0.85f),
-                Color.WHITE,
-                Color.parseColor("#C99A2E"),
-                hsv(hue, 0.55f, 0.20f),
-                hsv(hue, 0.07f, 0.935f),
-                hsv(hue, 0.08f, 0.90f)
+                f.accent2,
+                onAccentFor(f.accent),
+                c("#B98A1E"),                    // gold
+                hsv(h, 0.10f, 0.93f),            // preview surface
+                hsv(h, 0.085f, 0.925f),          // chip
+                hsv(h, 0.10f, 0.875f)            // line
             )
         }
-        val bg = if (black) Color.BLACK else hsv(hue, 0.30f, 0.075f)
-        val card = if (black) hsv(hue, 0.18f, 0.085f) else hsv(hue, 0.24f, 0.125f)
+        // Dark accents are lifted toward white so they stay readable
+        // on deep surfaces without turning neon.
+        val accent = mix(f.accent, Color.WHITE, 0.30f)
+        val accent2 = mix(f.accent2, Color.WHITE, 0.22f)
         return Pal(
             f.name, true,
-            bg,
-            card,
-            hsv(hue, 0.04f, 0.95f),
-            hsv(hue, 0.10f, 0.66f),
-            hsv(hue, sat * 0.7f, maxOf(value, 0.92f)),
-            hsv(hue + 32f, sat * 0.7f, 0.75f),
-            hsv(hue, 0.75f, 0.10f),
-            Color.parseColor("#E6B94A"),
-            if (black) Color.BLACK else hsv(hue, 0.40f, 0.05f),
-            if (black) hsv(hue, 0.18f, 0.15f) else hsv(hue, 0.22f, 0.19f),
-            if (black) hsv(hue, 0.15f, 0.17f) else hsv(hue, 0.20f, 0.20f)
+            if (black) Color.BLACK else hsv(h, 0.34f, 0.070f),
+            if (black) hsv(h, 0.20f, 0.075f) else hsv(h, 0.27f, 0.115f),
+            hsv(h, 0.05f, 0.96f),
+            hsv(h, 0.11f, 0.70f),
+            accent,
+            accent2,
+            onAccentFor(accent),
+            c("#E6B94A"),
+            if (black) hsv(h, 0.22f, 0.10f) else hsv(h, 0.30f, 0.15f),
+            if (black) hsv(h, 0.18f, 0.125f) else hsv(h, 0.24f, 0.17f),
+            if (black) hsv(h, 0.16f, 0.17f) else hsv(h, 0.20f, 0.215f)
         )
     }
 }

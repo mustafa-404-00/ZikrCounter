@@ -79,11 +79,11 @@ object SettingsPage {
                     ui.note(
                         "سماء الصلاة: خلفية التطبيق سماء حية بتتغير مع مواقيت الصلاة، " +
                             "وموضع الشمس أو القمر على القوس بيوريك تقدمك للصلاة الجاية، " +
-                            "وكل عدّة بتطلع نجوم دهبية. ألوان الثيم تحت بتشتغل لما الثيم الحي مقفول."
+                            "وكل عدّة بتطلع نجوم دهبية. والثيم اللي تختاره تحت بيصبغ ألوانها وأزرارها وتنقلها."
                     ), ui.lp(8)
                 )
                 b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, false), ui.lp(16))
-                b.addView(ui.note("اختيارك هنا ينعكس على كل كروت الصفحة الرئيسية تحت كارت الأذان بشكل موحد متناسق، وكارت الأذان نفسه ثابت كما هو."), ui.lp(6))
+                b.addView(ui.note("الثيم بيتلون بيه التطبيق كله: الكروت والأيقونات والأزرار والتنقل والنصوص. كارت الأذان وكارت السلسلة البرتقالي ثابتين كما هما."), ui.lp(6))
                 val cur = prefs.getInt(Keys.THEME, 0)
                 var row: LinearLayout? = null
                 for (i in Themes.fams.indices) {
@@ -244,41 +244,102 @@ object SettingsPage {
         return ui.scroll(root)
     }
 
+    /**
+     * One theme as a miniature of the app itself — background, card,
+     * accent button and text lines in that theme's own colours — so
+     * the choice is judged on the real result, not on a lone dot.
+     * The preview always uses the solid (non-sky) palette of the
+     * family in the current light/dark/black mode.
+     */
     private fun themeCard(a: MainActivity, i: Int, selected: Boolean): View {
         val ui = a.ui
         val pal = Themes.build(i, ui.dark, ui.black)
 
         val card = LinearLayout(a)
         card.orientation = LinearLayout.VERTICAL
-        card.gravity = Gravity.CENTER
         val bg = GradientDrawable()
         bg.setColor(pal.bg)
-        bg.cornerRadius = ui.dp(18).toFloat()
-        bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
+        bg.cornerRadius = ui.dp(20).toFloat()
+        bg.setStroke(
+            ui.dp(if (selected) 3 else 1),
+            if (selected) pal.accent else pal.line
+        )
         card.background = bg
-        card.setPadding(ui.dp(10), ui.dp(14), ui.dp(10), ui.dp(14))
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
 
-        val dot = TextView(a)
-        dot.text = if (selected) "✓" else ""
-        dot.gravity = Gravity.CENTER
-        dot.setTextColor(pal.onAccent)
-        dot.textSize = 18f
-        val dg = GradientDrawable(
+        // mini card inside the mini background
+        val mini = LinearLayout(a)
+        mini.orientation = LinearLayout.VERTICAL
+        val mg = GradientDrawable()
+        mg.setColor(pal.card)
+        mg.cornerRadius = ui.dp(14).toFloat()
+        mg.setStroke(ui.dp(1), pal.line)
+        mini.background = mg
+        mini.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
+
+        val titleBar = View(a)
+        titleBar.background = ui.round(pal.text, 999)
+        mini.addView(titleBar, LinearLayout.LayoutParams(ui.dp(52), ui.dp(7)))
+        val subBar = View(a)
+        subBar.background = ui.round(pal.sub, 999)
+        val sbp = LinearLayout.LayoutParams(ui.dp(78), ui.dp(5))
+        sbp.topMargin = ui.dp(6)
+        mini.addView(subBar, sbp)
+
+        val btnRow = LinearLayout(a)
+        btnRow.orientation = LinearLayout.HORIZONTAL
+        btnRow.gravity = Gravity.CENTER_VERTICAL
+        val pill = TextView(a)
+        pill.text = if (selected) "✓" else ""
+        pill.gravity = Gravity.CENTER
+        pill.setTextColor(pal.onAccent)
+        pill.textSize = 13f
+        pill.includeFontPadding = false
+        val pg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(pal.accent, pal.accent2)
         )
+        pg.cornerRadius = ui.dp(999).toFloat()
+        pill.background = pg
+        btnRow.addView(pill, LinearLayout.LayoutParams(ui.dp(46), ui.dp(22)))
+        val dot2 = View(a)
+        val dg = GradientDrawable()
         dg.shape = GradientDrawable.OVAL
-        dot.background = dg
-        card.addView(dot, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
+        dg.setColor(pal.accent2)
+        dot2.background = dg
+        val dp2 = LinearLayout.LayoutParams(ui.dp(14), ui.dp(14))
+        dp2.marginStart = ui.dp(8)
+        btnRow.addView(dot2, dp2)
+        val goldDot = View(a)
+        val gg = GradientDrawable()
+        gg.shape = GradientDrawable.OVAL
+        gg.setColor(pal.gold)
+        goldDot.background = gg
+        val dp3 = LinearLayout.LayoutParams(ui.dp(14), ui.dp(14))
+        dp3.marginStart = ui.dp(6)
+        btnRow.addView(goldDot, dp3)
+        val brp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        brp.topMargin = ui.dp(10)
+        mini.addView(btnRow, brp)
+        card.addView(mini)
 
         val name = ui.tv(Themes.fams[i].name, 15f, pal.text, true)
         name.gravity = Gravity.CENTER
-        card.addView(name, ui.lp(8))
+        card.addView(name, ui.lp(10))
+        // reserved line on every card so rows stay equal height
+        val cur = ui.tv(if (selected) "الثيم الحالي" else " ", 11.5f, pal.accent, false)
+        cur.gravity = Gravity.CENTER
+        card.addView(cur, ui.lp(2))
 
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {
-                v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start()
-            } else if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start()
+            } else if (e.action == MotionEvent.ACTION_UP ||
+                e.action == MotionEvent.ACTION_CANCEL
+            ) {
                 v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
             }
             false

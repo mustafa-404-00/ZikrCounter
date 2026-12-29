@@ -212,6 +212,14 @@ class CompanionOverlay(private val a: MainActivity) {
     private var lastTapMs = 0L
     private var moveAnim: ValueAnimator? = null
     private var currentTab = 0
+    /** Option-dense page (settings / any sub-page): the companion
+     *  shrinks, docks in the bottom corner above the navigation, stops
+     *  roaming and unsolicited speech, and steps aside entirely while
+     *  the user touches the page — it must never cover an option, a
+     *  button or a word there (the «تلقائي» screenshot bug). */
+    private var densePage = false
+    private var speechFromTap = false
+    private var curAvatarPx = 0
     private val rnd = Random(System.nanoTime())
 
     private val reduceMotion: Boolean = try {
@@ -230,7 +238,7 @@ class CompanionOverlay(private val a: MainActivity) {
      *  actually seen (brain throttles to a cheerful, non-nagging rhythm). */
     private val speakTick = object : Runnable {
         override fun run() {
-            if (foreground && CompanionPrefs.enabled(a) &&
+            if (foreground && !densePage && CompanionPrefs.enabled(a) &&
                 root.isAttachedToWindow &&
                 bubbleWrap?.visibility != View.VISIBLE
             ) refresh(userTapped = false)
@@ -246,7 +254,7 @@ class CompanionOverlay(private val a: MainActivity) {
      *  counting itself (not only after), throttled so it never nags. */
     private val countTick = object : Runnable {
         override fun run() {
-            if (foreground && CompanionPrefs.enabled(a) && root.isAttachedToWindow) {
+            if (foreground && !densePage && CompanionPrefs.enabled(a) && root.isAttachedToWindow) {
                 val today = Stats.today(a)
                 if (lastSeenCount < 0) {
                     lastSeenCount = today; countAtLastCheer = today
@@ -319,7 +327,7 @@ class CompanionOverlay(private val a: MainActivity) {
     private var livelyIdx = 0
     private val livelyTick = object : Runnable {
         override fun run() {
-            if (foreground && CompanionPrefs.enabled(a) &&
+            if (foreground && !densePage && CompanionPrefs.enabled(a) &&
                 root.isAttachedToWindow &&
                 !quietHours() && !reduceMotion &&
                 !CompanionPrefs.mutedToday(a) &&
@@ -366,7 +374,7 @@ class CompanionOverlay(private val a: MainActivity) {
         handler.postDelayed(speakTick, 45_000)
         if (!welcomedOnce) {
             welcomedOnce = true
-            handler.postDelayed({ if (foreground) welcomeIfNeeded() }, 900)
+            handler.postDelayed({ if (foreground) welcomeIfNeeded() }, 1650)
         }
     }
 
@@ -377,6 +385,7 @@ class CompanionOverlay(private val a: MainActivity) {
      *  its cheer, then ONE library message — no barrage of flips/dives.
      *  Respects mute and quiet hours; at most once per 25 minutes. */
     private fun scheduleShowcase() {
+        if (densePage) return
         val now = System.currentTimeMillis()
         if (now - lastShowcaseMs < 25 * 60_000L) return
         if (CompanionPrefs.mutedToday(a) || quietHours()) return
@@ -421,10 +430,77 @@ class CompanionOverlay(private val a: MainActivity) {
         speechReturnHome = false
         bubbleWrap?.visibility = View.GONE
         cheerView?.visibility = View.GONE
+        avatar?.alpha = 1f
         bubbleShownAt = 0L
     }
 
-    private fun avatarSize() = ui.dp(if (ui.elderly) 82 else 64)
+    private fun normalAvatarPx() = ui.dp(if (ui.elderly) 82 else 64)
+    private fun denseAvatarPx() = ui.dp(if (ui.elderly) 52 else 42)
+    private fun avatarSize() =
+        if (curAvatarPx > 0) curAvatarPx else normalAvatarPx()
+
+    private fun setAvatarPx(px: Int) {
+        curAvatarPx = px
+        val av = avatar ?: return
+        val lp = av.layoutParams ?: return
+        lp.width = px; lp.height = px
+        av.layoutParams = lp
+    }
+
+    /** Bottom corner above the navigation, in the page margin. */
+    private fun dockX() = ui.dp(10).toFloat()
+    private fun dockY() = maxY() - ui.dp(4)
+
+    fun setDensePage(dense: Boolean) {
+        if (densePage == dense) return
+        densePage = dense
+        if (!CompanionPrefs.enabled(a) || avatar == null) return
+        handler.removeCallbacks(restoreAfterTouch)
+        avatar?.alpha = 1f
+        avatar?.scaleX = 1f; avatar?.scaleY = 1f
+        if (dense) {
+            // no unsolicited cloud over the options
+            if (bubbleWrap?.visibility == View.VISIBLE) hideThought()
+            cheerView?.visibility = View.GONE
+            setAvatarPx(denseAvatarPx())
+            root.post { moveTo(dockX(), dockY(), instant = false, spin = false) }
+        } else {
+            setAvatarPx(normalAvatarPx())
+            root.post { placeHome(instant = false) }
+        }
+    }
+
+    private val restoreAfterTouch = Runnable {
+        val av = avatar ?: return@Runnable
+        av.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).start()
+    }
+
+    /** Any touch on the page itself (not on the companion) makes the
+     *  docked companion fade away until the user is done interacting,
+     *  so it can never block the control underneath it. */
+    fun onUserTouch(ev: MotionEvent) {
+        if (!densePage || !foreground) return
+        if (bubbleWrap?.visibility == View.VISIBLE) return
+        val av = avatar ?: return
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                val loc = IntArray(2)
+                av.getLocationOnScreen(loc)
+                val onAvatar = ev.rawX >= loc[0] && ev.rawX <= loc[0] + av.width &&
+                    ev.rawY >= loc[1] && ev.rawY <= loc[1] + av.height
+                if (onAvatar) return
+                handler.removeCallbacks(restoreAfterTouch)
+                if (av.alpha > 0.05f) {
+                    av.animate().alpha(0f).scaleX(0.7f).scaleY(0.7f)
+                        .setDuration(150).start()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(restoreAfterTouch)
+                handler.postDelayed(restoreAfterTouch, 2000)
+            }
+        }
+    }
 
     // Bubble size is MEASURED from the words first (comic-lettering rule:
     // write the words, then draw the cloud around them). Width grows with
@@ -492,6 +568,7 @@ class CompanionOverlay(private val a: MainActivity) {
         }
         root.visibility = View.VISIBLE
         val elderly = ui.elderly
+        curAvatarPx = if (densePage) denseAvatarPx() else normalAvatarPx()
         val size = avatarSize()
 
         // ---- thought bubble: dots growing into the main bubble ----
@@ -607,7 +684,10 @@ class CompanionOverlay(private val a: MainActivity) {
         )
         cheerView = cheer
 
-        root.post { placeHome(instant = true) }
+        root.post {
+            if (densePage) moveTo(dockX(), dockY(), instant = true, spin = false)
+            else placeHome(instant = true)
+        }
     }
 
     fun rebuild() {
@@ -624,6 +704,10 @@ class CompanionOverlay(private val a: MainActivity) {
 
     private fun placeHome(instant: Boolean) {
         if (root.width == 0) return
+        if (densePage) {
+            moveTo(dockX(), dockY(), instant, spin = false)
+            return
+        }
         moveTo(maxX() / 2f, ui.dp(2).toFloat(), instant, spin = false)
     }
 
@@ -785,7 +869,7 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     private fun maybeWander() {
-        if (!foreground) return
+        if (!foreground || densePage) return
         if (!CompanionPrefs.enabled(a) || !CompanionPrefs.roamEnabled(a)) return
         if (bubbleWrap?.visibility == View.VISIBLE) return
         if (root.width == 0 || !root.isAttachedToWindow) return
@@ -812,6 +896,10 @@ class CompanionOverlay(private val a: MainActivity) {
         currentTab = i
         root.bringToFront() // layer stays above every tab's cards
         if (!CompanionPrefs.enabled(a)) return
+        if (densePage) {
+            root.post { moveTo(dockX(), dockY(), false, spin = false) }
+            return
+        }
         if (CompanionPrefs.roamEnabled(a) && bubbleWrap?.visibility != View.VISIBLE) {
             val spots = listOf(1f to 0.06f, 0f to 0.28f, 1f to 0.48f,
                 0.5f to 0f, 0f to 0.54f)
@@ -867,11 +955,18 @@ class CompanionOverlay(private val a: MainActivity) {
                         dragging -> {
                             if (!quietHours() && !CompanionPrefs.mutedToday(a))
                                 Sfx.companionDrop(a)
+                            if (densePage) {
+                                moveTo(dockX(), dockY(), instant = false, spin = false)
+                                Toast.makeText(a,
+                                    "الرفيق بيقف على جنب هنا عشان ميغطيش الخيارات",
+                                    Toast.LENGTH_SHORT).show()
+                            } else {
                             pinned = true
                             CompanionPrefs.setRoamEnabled(a, false)
                             Toast.makeText(a,
                                 "ثبّتّ الرفيق هنا، شغّل التجول من الإعدادات ← رفيق يقين",
                                 Toast.LENGTH_SHORT).show()
+                            }
                         }
                         held > 550 -> {
                             pinned = false
@@ -992,6 +1087,7 @@ class CompanionOverlay(private val a: MainActivity) {
      *  immediately so the feature is seen; later opens greet by time of
      *  day when a few hours have passed. Respects mute/quiet hours. */
     private fun welcomeIfNeeded() {
+        if (densePage) return
         if (!CompanionPrefs.enabled(a) || CompanionPrefs.mutedToday(a)) return
         val p = CompanionPrefs.of(a)
         val now = System.currentTimeMillis()
@@ -1058,6 +1154,7 @@ class CompanionOverlay(private val a: MainActivity) {
 
     /** Celebrate wird milestones (25/50/75/100%) the moment they cross. */
     private fun checkMilestone(): Boolean {
+        if (densePage) return false
         val min = maxOf(1, a.prefs.getInt(K2.DAILY_MIN, 33))
         val today = Stats.today(a)
         val frac = today.toFloat() / min
@@ -1275,6 +1372,8 @@ class CompanionOverlay(private val a: MainActivity) {
         msg: String, mood: CompanionMood, question: CompanionContent.Question?
     ) {
         if (!foreground) return // never speak outside the app
+        // On option-dense pages only a direct tap may raise the cloud.
+        if (densePage && !speechFromTap) return
         // Speaking stage: unless the user pinned the companion, it first
         // glides to a safe side edge (cloud beside it over decorative
         // space, never over the countdown/chips/calendar/nav) and only
@@ -1283,7 +1382,7 @@ class CompanionOverlay(private val a: MainActivity) {
         // delay fired while the move was still running, leaving the
         // character standing on top of its own words).
         val av0 = avatar
-        if (av0 != null && root.width > 0 && !speechRelocating &&
+        if (av0 != null && !densePage && root.width > 0 && !speechRelocating &&
             bubbleWrap?.visibility != View.VISIBLE && !pinned
         ) {
             // Top corner stage: character in the corner, cloud beside
@@ -1350,8 +1449,10 @@ class CompanionOverlay(private val a: MainActivity) {
                     CompanionMemory.recordResponse(a, true)
                     CompanionMemory.recordReply(a, replyKey)
                     bubbleShownAt = 0L
+                    speechFromTap = true
                     showThought(CompanionContent.reply(replyKey),
                         CompanionMood.HAPPY, null)
+                    speechFromTap = false
                     if (action != CompanionAction.NONE) {
                         handler.postDelayed({ runAction(action) }, 1100)
                     }
@@ -1476,6 +1577,7 @@ class CompanionOverlay(private val a: MainActivity) {
         if (!foreground) return@Runnable
         tapTotal++
         val before = bubbleShownAt
+        speechFromTap = true
         refresh(userTapped = true)
         if (bubbleShownAt == before) {
             if (tapTotal % 3 == 0) {
@@ -1490,13 +1592,14 @@ class CompanionOverlay(private val a: MainActivity) {
                 showThought(msg, CompanionMood.HAPPY, null)
             }
         }
+        speechFromTap = false
     }
 
     /** Two-word cheer popping out of the companion while it dances,
      *  flips, dives or rises — small cloud, hearts beside the words,
      *  floats up and fades. Throttled and never over a thought bubble. */
     private fun showCheerWord() {
-        if (!foreground || quietHours() || CompanionPrefs.mutedToday(a)) return
+        if (!foreground || densePage || quietHours() || CompanionPrefs.mutedToday(a)) return
         if (bubbleWrap?.visibility == View.VISIBLE) return
         val now = System.currentTimeMillis()
         if (now - lastCheerMs < 7_000L) return

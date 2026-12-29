@@ -210,7 +210,7 @@ class CompanionView(c: Context) : View(c) {
                 dy = 0.02f + sin(w * 0.7f) * amp * 0.5f,
                 tilt = 4f + sin(w * 0.7f) * 0.8f,
                 sx = 1.01f, sy = 0.98f,
-                alpha = 235, sparkle = 0f, droop = 1f
+                alpha = 255, sparkle = 0f, droop = 1f
             )
             CompanionMood.THINKING -> Pose(
                 dy = sin(w * 0.9f) * amp * 0.6f,
@@ -250,7 +250,7 @@ class CompanionView(c: Context) : View(c) {
         val pf = if (reduceMotion) 1f else ((now() - popStart) / 300f).coerceIn(0f, 1f)
         val pop = 0.85f + 0.15f * (1f - (1f - pf) * (1f - pf))
 
-        val pad = w * 0.06f
+        val pad = w * 0.09f
         val boxW = w - pad * 2; val boxH = h - pad * 2
         val scale = minOf(boxW / bmp.width, boxH / bmp.height)
         val dw = bmp.width * scale; val dh = bmp.height * scale
