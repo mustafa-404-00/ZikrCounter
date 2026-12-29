@@ -29,7 +29,7 @@ import kotlin.math.sin
  * dhikr counting with a ring of light and to touch with a ripple,
  * and stays still under reduced-motion. A calm scrim keeps every
  * card and word readable on top; the adhan card and the orange
- * streak card are untouched.
+ * streak card are untouched. Scenes are bundled, no network.
  */
 object SceneAssets {
     private val cache = HashMap<Int, Bitmap?>()
