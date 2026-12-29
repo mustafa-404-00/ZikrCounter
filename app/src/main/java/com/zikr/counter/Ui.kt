@@ -22,13 +22,23 @@ import android.widget.TextView
 class Ui(private val a: Activity) {
 
     companion object {
-        // folded by default in elderly mode (still one tap away)
-        private val ADVANCED_GROUPS = setOf(
-            "الألوان", "الإطار والخط", "الحركة", "الرمي والضغط", "الإخفاء التلقائي",
-            "صورة خلفية للدايرة", "ويدجت الشاشة الرئيسية", "جدول التشغيل", "وضع النوم",
-            "إمتى يشتغل وإمتى يسكت", "السلسلة والتشجيع", "الاهتزاز والصوت",
-            "الخط", "النسخ الاحتياطي", "النظام"
-        )
+        /**
+         * Every group on every page starts CLOSED — nothing opens by
+         * itself and distracts. The user taps a section to see inside.
+         * The only memory is across an appearance refresh (picking a
+         * theme/colour in place), so the section he is standing in
+         * stays open under his finger; switching pages folds all.
+         */
+        private val openGroups = HashSet<String>()
+        private val liveGroups = ArrayList<Triple<String, View, View>>()
+
+        fun foldAllGroups() {
+            openGroups.clear()
+            for ((_, body, arrow) in liveGroups) {
+                body.visibility = View.GONE
+                arrow.rotation = 0f
+            }
+        }
     }
 
     private val p0 = Prefs.of(a)
@@ -151,7 +161,7 @@ class Ui(private val a: Activity) {
     fun homeCard(): LinearLayout {
         val l = LinearLayout(a)
         l.orientation = LinearLayout.VERTICAL
-        l.background = round(pal.card, 28, pal.line)
+        l.background = round(pal.card, pal.radius + 4, pal.line)
         l.elevation = dp(3).toFloat()
         l.setPadding(dp(18), dp(16), dp(18), dp(16))
         return l
@@ -160,7 +170,7 @@ class Ui(private val a: Activity) {
     fun card(): LinearLayout {
         val l = LinearLayout(a)
         l.orientation = LinearLayout.VERTICAL
-        l.background = round(pal.card, 24, pal.line)
+        l.background = round(pal.card, pal.radius, pal.line)
         if (!dark) l.elevation = dp(2).toFloat()
         l.setPadding(dp(16), dp(16), dp(16), dp(16))
         return l
@@ -200,19 +210,25 @@ class Ui(private val a: Activity) {
         head.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val arrow = ic(Icons.CHEVRON, pal.sub)
-        arrow.rotation = if (expanded) 180f else 0f
+        arrow.rotation = 0f
         head.addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)))
 
         val body = LinearLayout(a)
         body.orientation = LinearLayout.VERTICAL
         body.setPadding(dp(14), 0, dp(14), dp(12))
         build(body)
-        val startOpen = expanded && !(elderly && title in ADVANCED_GROUPS)
+        // Closed by default on every page, whatever the caller asked;
+        // only a section the user himself opened (and is still
+        // standing in across an appearance refresh) starts open.
+        val startOpen = title in openGroups
         body.visibility = if (startOpen) View.VISIBLE else View.GONE
         arrow.rotation = if (startOpen) 180f else 0f
+        liveGroups.removeAll { it.second === body }
+        liveGroups.add(Triple(title, body, arrow))
 
         head.setOnClickListener {
             val open = body.visibility != View.VISIBLE
+            if (open) openGroups.add(title) else openGroups.remove(title)
             if (open) {
                 body.alpha = 0f
                 body.scaleY = 0.92f

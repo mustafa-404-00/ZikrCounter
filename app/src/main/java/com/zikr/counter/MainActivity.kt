@@ -35,8 +35,8 @@ class MainActivity : Activity() {
     var usageText: TextView? = null
     var homeHook: (() -> Unit)? = null
     private var subView: View? = null
-    private var skyView: PrayerSkyView? = null
-    private var livingView: LivingThemeView? = null
+    private var livingView: SceneThemeView? = null
+    private var preserveGroups = false
     private var countListenerOn = false
     private var companion: CompanionOverlay? = null
     private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -51,13 +51,6 @@ class MainActivity : Activity() {
             if (key == Keys.COUNT) {
                 val v = sp.getInt(Keys.COUNT, 0)
                 if (lastCount >= 0 && v > lastCount) {
-                    val sky = skyView
-                    if (sky != null && sky.width > 0) {
-                        sky.burst(
-                            sky.width * (0.3f + Math.random().toFloat() * 0.4f),
-                            sky.height * 0.42f
-                        )
-                    }
                     val liv = livingView
                     if (liv != null && liv.width > 0) {
                         liv.burst(
@@ -73,14 +66,6 @@ class MainActivity : Activity() {
     /** Golden star burst from the centre of a tapped card (Prayer Sky theme). */
     fun skyBurstFrom(v: View) {
         val loc = IntArray(2); v.getLocationOnScreen(loc)
-        val sky = skyView
-        if (sky != null) {
-            val sloc = IntArray(2); sky.getLocationOnScreen(sloc)
-            sky.burst(
-                (loc[0] - sloc[0] + v.width / 2).toFloat(),
-                (loc[1] - sloc[1] + v.height / 2).toFloat()
-            )
-        }
         val liv = livingView
         if (liv != null) {
             val lloc = IntArray(2); liv.getLocationOnScreen(lloc)
@@ -245,7 +230,8 @@ class MainActivity : Activity() {
         cache.clear()
         navPills.clear(); navIcons.clear(); navLabels.clear()
         previews.clear()
-        livingView = null; skyView = null
+        livingView = null
+        preserveGroups = true
         buildShell(stay, false)
         if (scrollY > 0) {
             content.post {
@@ -264,15 +250,11 @@ class MainActivity : Activity() {
         val root: View
         if (ui.living > 0) {
             val frame = FrameLayout(this)
-            val sky: View = if (ui.living == 1) {
-                val sv = PrayerSkyView(this)
-                skyView = sv
-                sv
-            } else {
-                val lv = LivingThemeView(this, ui.living, ui.pal)
-                livingView = lv
-                lv
-            }
+            // Real photographic scene themes (bundled WebP scenes),
+            // tinted by the chosen theme identity.
+            val lv = SceneThemeView(this, ui.living, ui.pal)
+            livingView = lv
+            val sky: View = lv
             frame.addView(
                 sky,
                 FrameLayout.LayoutParams(
@@ -440,6 +422,10 @@ class MainActivity : Activity() {
     }
 
     private fun select(i: Int) {
+        // Every page opens with all its sections folded; only an
+        // appearance refresh (theme/colour picked in place) keeps
+        // the section under the user's finger open.
+        if (preserveGroups) preserveGroups = false else Ui.foldAllGroups()
         current = i
         subView = null
         for (k in navPills.indices) {
@@ -496,6 +482,7 @@ class MainActivity : Activity() {
     }
 
     fun openSub(v: View) {
+        Ui.foldAllGroups()
         subView = v
         showView(v)
         // Sub-pages are option-dense: the companion docks small and
@@ -504,6 +491,7 @@ class MainActivity : Activity() {
     }
 
     fun closeSub() {
+        Ui.foldAllGroups()
         subView = null
         showPage(current)
         companion?.setDensePage(current == 4)
