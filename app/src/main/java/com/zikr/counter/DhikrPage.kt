@@ -184,13 +184,13 @@ object SoundPage {
 
         // ------------------------------------------------ the one switch
         root.addView(
-            ui.group(Icons.WAVE, "تشغيل الذكر", "المفتاح الوحيد للذكر الصوتي في التطبيق كله", true) { b ->
+            ui.group(Icons.WAVE, "تشغيل الذكر", "تشغيل التذكير الصوتي وإيقافه", true) { b ->
                 ui.addSwitch(
-                    b, "الذكر الصوتي", "شغّله واقفله من هنا بس",
+                    b, "الذكر الصوتي", "يشتغل في الخلفية حسب إعدادات التكرار",
                     prefs.getBoolean(Keys.R_ON, false)
                 ) { v ->
                     if (v && Sounds.list(a).isEmpty()) {
-                        Toast.makeText(a, "نزّل صوت الصلاة على النبي ﷺ الأول من تحت", Toast.LENGTH_LONG).show()
+                        Toast.makeText(a, "نزّل صوت الصلاة على النبي ﷺ الأول", Toast.LENGTH_LONG).show()
                         a.recreate()
                     } else {
                         a.setReminder(v)
@@ -297,58 +297,6 @@ object SoundPage {
         )
 
         // ------------------------------------------------ options
-        var labelBtn: Button? = null
-
-        fun refreshLabel() {
-            val bt = labelBtn
-            if (bt != null) {
-                val lab = prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL) ?: Cfg.DEFAULT_LABEL
-                bt.text = "اسم الذكر على الدايرة: " + lab
-            }
-        }
-
-        fun setDhikr(text: String, label: String) {
-            prefs.edit().putString(Keys.R_TEXT, text).putString(Keys.LABEL, label).apply()
-            refreshLabel()
-            a.refreshPreviews()
-        }
-
-        fun customDhikr() {
-            val box = LinearLayout(a)
-            box.orientation = LinearLayout.VERTICAL
-            box.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4))
-            val e1 = EditText(a)
-            e1.hint = "اسم الذكر"
-            e1.setText(prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL))
-            box.addView(e1)
-            ui.dialog()
-                .setTitle("ذكر مخصص")
-                .setView(box)
-                .setPositiveButton("حفظ") { _, _ ->
-                    val t = e1.text.toString().trim()
-                    if (t.isNotEmpty()) setDhikr(t, t)
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
-        }
-
-        fun pickDhikr() {
-            val n = Cfg.dhikrs.size
-            val names = Array(n + 1) { i ->
-                if (i < n) Cfg.dhikrs[i].second else "اسم مخصص…"
-            }
-            ui.dialog()
-                .setTitle("اختار الذكر")
-                .setItems(names) { _, which ->
-                    if (which < n) {
-                        setDhikr(Cfg.dhikrs[which].first, Cfg.dhikrs[which].second)
-                    } else {
-                        customDhikr()
-                    }
-                }
-                .show()
-        }
-
         root.addView(
             ui.group(Icons.MOVE, "خيارات متقدمة", "الشاشة المقفولة، الألعاب، ودقة التوقيت", false) { b ->
                 ui.addSwitch(
@@ -363,12 +311,6 @@ object SoundPage {
                     b, "يزوّد العدّاد تلقائياً", "كل مرة صوت بتتحسب على العدّاد",
                     prefs.getBoolean(Keys.R_AUTO, false)
                 ) { v -> Prefs.setBool(a, Keys.R_AUTO, v) }
-
-                val lb = ui.btn("", 1)
-                labelBtn = lb
-                refreshLabel()
-                lb.setOnClickListener { pickDhikr() }
-                b.addView(lb, ui.lp(10, ui.dp(48)))
 
                 val battery = ui.btn("إيقاف توفير البطارية للتطبيق", 1)
                 battery.setOnClickListener {

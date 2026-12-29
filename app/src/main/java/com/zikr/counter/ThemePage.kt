@@ -53,13 +53,13 @@ object SettingsPage {
                 pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
                 b.addView(pick, ui.lp(10))
                 b.addView(ui.note(
-                    "المعرض بالفئات والاسم والطبع ومفاتيح التشغيل والصوت والتجول والكتم ومسح الذاكرة، كلها هناك في مكان واحد."
+                    "اختر رفيقك واضبط اسمه وطبعه وأصواته."
                 ), ui.lp(8))
             }, ui.lp(14)
         )
 
         root.addView(
-            ui.group(Icons.DROP, "المظهر", "دوس على أي اختيار يطبق فورًا وانت في مكانك", true) { b ->
+            ui.group(Icons.DROP, "المظهر", "اختر المظهر والثيم والخط", true) { b ->
                 // Screen mode: one row of chips, applies in place.
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),
@@ -69,16 +69,16 @@ object SettingsPage {
                     a.refreshAppearance()
                 }
 
-                // Living scene themes: real photographic scenes,
+                // Living themes: real animated scenes,
                 // 2-across with their mood; one tap applies in place.
-                b.addView(ui.tv("ثيمات المشاهد الحية", 15f, ui.pal.text, true), ui.lp(14))
-                b.addView(ui.note("مشاهد حقيقية بتتنفس وبتتلون بلون ثيمك"), ui.lp(2))
+                b.addView(ui.tv("الثيمات الحية التفاعلية", 15f, ui.pal.text, true), ui.lp(14))
+                b.addView(ui.note("حركة حية تتفاعل مع وقت الصلاة والعد واللمس"), ui.lp(2))
                 val livingInfo = listOf(
                     Triple("بدون", 0, "خلفية هادية بلون الثيم"),
-                    Triple("سماء الصلاة", 1, "مسجد عند الفجر وبحيرة ساكنة"),
-                    Triple("المحراب الحي", 2, "شوكولاتة ونحاس وفانوس دهبي"),
-                    Triple("حديقة النور", 3, "زيتون ونور شمس ونافورة"),
-                    Triple("بحر السكينة", 4, "قمر وموج وهدوء الليل")
+                    Triple("سماء الصلاة", 1, "شمس وقمر يتحركان مع مواقيت الصلاة"),
+                    Triple("المحراب الحي", 2, "زخرفة هندسية وفانوس يتنفس بالنور"),
+                    Triple("حديقة النور", 3, "أغصان وبتلات تنساب مع النسيم"),
+                    Triple("بحر السكينة", 4, "موج حي يتموّج مع لمستك")
                 )
                 val curLiving = prefs.getInt(Keys.LIVING, 0).coerceIn(0, 4)
                 var lrow: LinearLayout? = null
@@ -446,7 +446,7 @@ object SettingsPage {
         return card
     }
 
-    /** One living scene theme: the real scene photo, name and mood. */
+    /** One living theme: its real animated scene, name and mood. */
     private fun livingCard(
         a: MainActivity, title: String, mode: Int, mood: String,
         selected: Boolean, onPick: () -> Unit
@@ -463,28 +463,14 @@ object SettingsPage {
         card.setPadding(ui.dp(7), ui.dp(7), ui.dp(7), ui.dp(9))
 
         val frame = FrameLayout(a)
-        val bmp = if (mode > 0) SceneAssets.bitmap(a, mode) else null
-        if (bmp != null) {
-            val iv = android.widget.ImageView(a)
-            iv.setImageBitmap(bmp)
-            iv.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        if (mode > 0) {
             val clip = GradientDrawable()
             clip.setColor(android.graphics.Color.WHITE)
             clip.cornerRadius = ui.dp((pal.radius - 7).coerceAtLeast(10)).toFloat()
             frame.background = clip
             frame.clipToOutline = true
             frame.addView(
-                iv,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            )
-            // theme-colour blending wash over the photo
-            val wash = View(a)
-            wash.setBackgroundColor(ui.withAlpha(pal.accent, 34))
-            frame.addView(
-                wash,
+                LivingThemeView(a, mode, pal, preview = true),
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT

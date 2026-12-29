@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     var usageText: TextView? = null
     var homeHook: (() -> Unit)? = null
     private var subView: View? = null
-    private var livingView: SceneThemeView? = null
+    private var livingView: LivingThemeView? = null
     private var preserveGroups = false
     private var countListenerOn = false
     private var companion: CompanionOverlay? = null
@@ -250,9 +250,9 @@ class MainActivity : Activity() {
         val root: View
         if (ui.living > 0) {
             val frame = FrameLayout(this)
-            // Real photographic scene themes (bundled WebP scenes),
+            // Living themes: layered scenes simulated in real time,
             // tinted by the chosen theme identity.
-            val lv = SceneThemeView(this, ui.living, ui.pal)
+            val lv = LivingThemeView(this, ui.living, ui.pal)
             livingView = lv
             val sky: View = lv
             frame.addView(
@@ -501,8 +501,11 @@ class MainActivity : Activity() {
         // The companion steps aside the moment the user touches the
         // page itself, so it can never block a control or a word.
         companion?.onUserTouch(ev)
-        if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
-            livingView?.ripple(ev.rawX, ev.rawY)
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN ->
+                livingView?.ripple(ev.rawX, ev.rawY)
+            android.view.MotionEvent.ACTION_MOVE ->
+                livingView?.touch(ev.rawX, ev.rawY, false)
         }
         return super.dispatchTouchEvent(ev)
     }

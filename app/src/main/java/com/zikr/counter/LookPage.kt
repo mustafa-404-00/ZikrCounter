@@ -4,6 +4,8 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -14,7 +16,7 @@ object CirclePage {
         val ui = a.ui
         val prefs = a.prefs
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الدايرة", "كل إعدادات الدايرة في مكان واحد"))
+        root.addView(ui.pageTitle("الدايرة", "شكل الدايرة وحركتها وإخفاؤها"))
 
         val pv = TextView(a)
         pv.gravity = Gravity.CENTER
@@ -176,8 +178,51 @@ object CirclePage {
                     Prefs.setBool(a, Keys.ARABIC, v)
                     repaint()
                 }
+                val labelBtn = ui.btn("", 1)
+                fun refreshLabel() {
+                    val lab = prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL) ?: Cfg.DEFAULT_LABEL
+                    labelBtn.text = "اسم الذكر على الدايرة: " + lab
+                }
+                fun setDhikr(text: String, label: String) {
+                    prefs.edit().putString(Keys.R_TEXT, text).putString(Keys.LABEL, label).apply()
+                    refreshLabel()
+                    repaint()
+                }
+                fun customDhikr() {
+                    val box = LinearLayout(a)
+                    box.orientation = LinearLayout.VERTICAL
+                    box.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4))
+                    val e1 = EditText(a)
+                    e1.hint = "اسم الذكر"
+                    e1.setText(prefs.getString(Keys.LABEL, Cfg.DEFAULT_LABEL))
+                    box.addView(e1)
+                    ui.dialog()
+                        .setTitle("ذكر مخصص")
+                        .setView(box)
+                        .setPositiveButton("حفظ") { _, _ ->
+                            val t = e1.text.toString().trim()
+                            if (t.isNotEmpty()) setDhikr(t, t)
+                        }
+                        .setNegativeButton("إلغاء", null)
+                        .show()
+                }
+                refreshLabel()
+                labelBtn.setOnClickListener {
+                    val n = Cfg.dhikrs.size
+                    val names = Array(n + 1) { i ->
+                        if (i < n) Cfg.dhikrs[i].second else "اسم مخصص…"
+                    }
+                    ui.dialog()
+                        .setTitle("اختار الذكر")
+                        .setItems(names) { _, which ->
+                            if (which < n) setDhikr(Cfg.dhikrs[which].first, Cfg.dhikrs[which].second)
+                            else customDhikr()
+                        }
+                        .show()
+                }
+                b.addView(labelBtn, ui.lp(10, ui.dp(48)))
                 ui.addSwitch(
-                    b, "اسم الذكر تحت الرقم", "الاسم بتختاره من صفحة الذكر",
+                    b, "اسم الذكر تحت الرقم", "يظهر الاسم تحت الرقم على الدايرة",
                     prefs.getBoolean(Keys.SHOW_LABEL, false)
                 ) { v ->
                     Prefs.setBool(a, Keys.SHOW_LABEL, v)
