@@ -202,7 +202,6 @@ object SoundPage {
         // ------------------------------------------------ main
         root.addView(
             ui.group(Icons.WAVE, "التذكير والتكرار", "كل قد إيه وكام مرة", true) { b ->
-                b.addView(ui.note("اختار اللي يناسبك وكل تعديل بيشتغل فورًا."))
                 val mins = intArrayOf(1, 3, 5, 10, 15, 30, 60)
                 ui.addChoices(
                     b, "يتكرر كل",

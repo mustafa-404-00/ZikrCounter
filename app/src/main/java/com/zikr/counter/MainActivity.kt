@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private var subView: View? = null
     private var skyView: PrayerSkyView? = null
     private var livingView: LivingThemeView? = null
+    private var countListenerOn = false
     private var companion: CompanionOverlay? = null
     private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val dhikrTick = object : Runnable {
@@ -117,7 +118,7 @@ class MainActivity : Activity() {
             Counters.ensure(this)
             ensureFont()
             ui = Ui(this)
-            buildShell(savedInstanceState?.getInt("page", 0) ?: 0)
+            buildShell(savedInstanceState?.getInt("page", 0) ?: 0, true)
             if (prefs.getBoolean(Keys.R_ON, false)) syncReminder()
         } catch (e: Throwable) {
             showCrash(Log.getStackTraceString(e))
@@ -231,7 +232,29 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = f
     }
 
-    private fun buildShell(start: Int) {
+    /**
+     * Rebuild the whole shell with the new appearance WITHOUT leaving
+     * the current tab and WITHOUT the splash: tapping a theme applies
+     * it right where the user stands. (recreate() replayed the splash
+     * and felt like being thrown out to the home page.)
+     */
+    fun refreshAppearance() {
+        val stay = current
+        val scrollY = (content.getChildAt(0) as? android.widget.ScrollView)?.scrollY ?: 0
+        ui = Ui(this)
+        cache.clear()
+        navPills.clear(); navIcons.clear(); navLabels.clear()
+        previews.clear()
+        livingView = null; skyView = null
+        buildShell(stay, false)
+        if (scrollY > 0) {
+            content.post {
+                (content.getChildAt(0) as? android.widget.ScrollView)?.scrollTo(0, scrollY)
+            }
+        }
+    }
+
+    private fun buildShell(start: Int, splash: Boolean) {
         val pal = ui.pal
         applyChrome()
 
@@ -265,7 +288,7 @@ class MainActivity : Activity() {
                 )
             )
             lastCount = prefs.getInt(Keys.COUNT, 0)
-            prefs.registerOnSharedPreferenceChangeListener(countListener)
+            if (!countListenerOn) { prefs.registerOnSharedPreferenceChangeListener(countListener); countListenerOn = true }
             root = frame
         } else {
             column.setBackgroundColor(pal.bg)
@@ -330,7 +353,7 @@ class MainActivity : Activity() {
         val comp = CompanionOverlay(this)
         companion = comp
         outer.addView(comp.root)
-        outer.addView(buildSplash())
+        if (splash) outer.addView(buildSplash())
         setContentView(outer)
         select(start.coerceIn(0, tabs.size - 1))
         comp.refresh(userTapped = false)

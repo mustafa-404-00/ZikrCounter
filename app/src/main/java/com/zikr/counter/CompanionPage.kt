@@ -18,19 +18,19 @@ object CompanionPage {
     fun build(a: MainActivity): View {
         val ui = a.ui
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("رفيق يقين", "كل اختيار الرفيق وإعداداته هنا في صفحة واحدة، على جهازك من غير نت"))
+        root.addView(ui.pageTitle("رفيق يقين", null))
 
         // back
         val back = ui.btn("رجوع", 1)
         back.setOnClickListener { a.closeSub() }
-        root.addView(back, ui.lp(14))
+        root.addView(back, ui.lp(10))
 
         // on/off
         root.addView(
-            ui.group(null, "تشغيل الرفيق وأصواته وتجوله", "يتجول حواليك ويشجعك، ودوسة عليه تخليه يتكلم في فقاعة تفكير", true) { b ->
+            ui.group(null, "تشغيل الرفيق", null, true) { b ->
                 ui.addSwitch(
                     b, "تشغيل الرفيق",
-                    "إيقافه بيرجع التطبيق زي ما كان بالظبط، من غير ما يمس بياناتك",
+                    null,
                     CompanionPrefs.enabled(a)
                 ) { v ->
                     CompanionPrefs.setEnabled(a, v)
@@ -38,18 +38,18 @@ object CompanionPage {
                 }
                 ui.addSwitch(
                     b, "أصوات الرفيق",
-                    "مؤثرات خفيفة وهادية لكلامه واحتفاله، وبتسكت مع الصامت ووقت الصلاة وبره التطبيق",
+                    null,
                     CompanionPrefs.soundEnabled(a)
                 ) { v -> CompanionPrefs.setSoundEnabled(a, v) }
                 ui.addSwitch(
                     b, "تجول الرفيق",
-                    "يتحرك حواليك ويحاورك أثناء التصفح، واسحبه لأي مكان عشان تثبته",
+                    null,
                     CompanionPrefs.roamEnabled(a)
                 ) { v ->
                     CompanionPrefs.setRoamEnabled(a, v)
                     a.companionRebuild()
                 }
-            }, ui.lp(14)
+            }, ui.lp(10)
         )
 
         // gallery by category, live previews
@@ -60,7 +60,7 @@ object CompanionPage {
                 ui.group(null, "فئة " + cat, null, true) { b ->
                     var row: LinearLayout? = null
                     for ((n, item) in chars.withIndex()) {
-                        if (n % 2 == 0) {
+                        if (n % 3 == 0) {
                             val r = LinearLayout(a)
                             r.orientation = LinearLayout.HORIZONTAL
                             b.addView(r, ui.lp(10))
@@ -70,24 +70,23 @@ object CompanionPage {
                         val p = LinearLayout.LayoutParams(
                             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
                         )
-                        p.marginStart = ui.dp(5); p.marginEnd = ui.dp(5)
+                        p.marginStart = ui.dp(4); p.marginEnd = ui.dp(4)
                         row?.addView(card, p)
                     }
-                    if (chars.size % 2 == 1) {
-                        val spacer = View(a)
-                        val p = LinearLayout.LayoutParams(
-                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                        )
-                        p.marginStart = ui.dp(5); p.marginEnd = ui.dp(5)
-                        row?.addView(spacer, p)
+                    if (chars.size % 3 != 0) {
+                        repeat(3 - chars.size % 3) {
+                            val p = LinearLayout.LayoutParams(0, 1, 1f)
+                            p.marginStart = ui.dp(4); p.marginEnd = ui.dp(4)
+                            row?.addView(View(a), p)
+                        }
                     }
-                }, ui.lp(14)
+                }, ui.lp(10)
             )
         }
 
         // name + temperament
         root.addView(
-            ui.group(null, "الاسم والطبع", "الاسم اللي تناديه بيه، وطريقة كلامه معاك", true) { b ->
+            ui.group(null, "الاسم والطبع", null, false) { b ->
                 val nameInput = EditText(a)
                 nameInput.setText(CompanionPrefs.name(a))
                 nameInput.hint = "اسم الرفيق"
@@ -118,12 +117,12 @@ object CompanionPage {
                     CompanionPrefs.setTemperament(a, i)
                     a.companionRefresh()
                 }
-            }, ui.lp(14)
+            }, ui.lp(10)
         )
 
         // memory / privacy
         root.addView(
-            ui.group(null, "ذاكرة الرفيق", "بيتعلم عاداتك على جهازك بس، ومفيش حاجة بتطلع بره", true) { b ->
+            ui.group(null, "ذاكرة الرفيق", null, false) { b ->
                 val usual = CompanionMemory.usualWirdHour(a)
                 val usualText = if (usual >= 0)
                     "اتعلم إن وردك بيكمل حوالين الساعة " + usual
@@ -157,7 +156,7 @@ object CompanionPage {
                     ).show()
                 }
                 b.addView(clear, ui.lp(8))
-            }, ui.lp(14)
+            }, ui.lp(10)
         )
 
         val sv: ScrollView = ui.scroll(root)
@@ -175,20 +174,17 @@ object CompanionPage {
             if (selected) ui.withAlpha(ui.pal.accent, 40) else ui.pal.chip, 20,
             if (selected) ui.pal.accent else 0
         )
-        card.setPadding(ui.dp(10), ui.dp(12), ui.dp(10), ui.dp(12))
+        card.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8))
 
         val preview = CompanionView(a)
         preview.character = index
         preview.mood = if (selected) CompanionMood.HAPPY else CompanionMood.NORMAL
-        val size = ui.dp(if (ui.elderly) 104 else 88)
+        val size = ui.dp(if (ui.elderly) 84 else 62)
         card.addView(preview, LinearLayout.LayoutParams(size, size))
 
-        val label = ui.tv(ch.label, 15.5f, ui.pal.text, true)
+        val label = ui.tv(ch.label, 13f, ui.pal.text, true)
         label.gravity = Gravity.CENTER
         card.addView(label, ui.lp(6))
-        val state = ui.note(if (selected) "رفيقك الحالي ✓" else "دوس للاختيار")
-        state.gravity = Gravity.CENTER
-        card.addView(state, ui.lp(2))
 
         card.alpha = 0f
         card.scaleX = 0.8f; card.scaleY = 0.8f

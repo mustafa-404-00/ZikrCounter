@@ -111,7 +111,7 @@ class Ui(private val a: Activity) {
     fun pageRoot(): LinearLayout {
         val r = LinearLayout(a)
         r.orientation = LinearLayout.VERTICAL
-        r.setPadding(dp(16), dp(20), dp(16), dp(28))
+        r.setPadding(dp(14), dp(14), dp(14), dp(20))
         return r
     }
 
@@ -179,7 +179,7 @@ class Ui(private val a: Activity) {
         val head = LinearLayout(a)
         head.orientation = LinearLayout.HORIZONTAL
         head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(16), dp(if (elderly) 18 else 14), dp(16), dp(if (elderly) 18 else 14))
+        head.setPadding(dp(14), dp(if (elderly) 16 else 10), dp(14), dp(if (elderly) 16 else 10))
 
         if (iconSpec != null) {
             val tile = FrameLayout(a)
@@ -188,14 +188,14 @@ class Ui(private val a: Activity) {
                 ic(iconSpec, pal.accent),
                 FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
             )
-            val tp = LinearLayout.LayoutParams(dp(44), dp(44))
+            val tp = LinearLayout.LayoutParams(dp(38), dp(38))
             tp.marginEnd = dp(12)
             head.addView(tile, tp)
         }
 
         val titles = LinearLayout(a)
         titles.orientation = LinearLayout.VERTICAL
-        titles.addView(tv(title, 19f, pal.text, true))
+        titles.addView(tv(title, 17.5f, pal.text, true))
         if (sub != null) titles.addView(note(sub))
         head.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -205,7 +205,7 @@ class Ui(private val a: Activity) {
 
         val body = LinearLayout(a)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(16), 0, dp(16), dp(16))
+        body.setPadding(dp(14), 0, dp(14), dp(12))
         build(body)
         val startOpen = expanded && !(elderly && title in ADVANCED_GROUPS)
         body.visibility = if (startOpen) View.VISIBLE else View.GONE
@@ -238,7 +238,8 @@ class Ui(private val a: Activity) {
         limit: Int,
         start: Int,
         fmt: (Int) -> String,
-        onChange: (Int) -> Unit
+        onChange: (Int) -> Unit,
+        onDone: ((Int) -> Unit)? = null
     ) {
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL
@@ -260,9 +261,9 @@ class Ui(private val a: Activity) {
             }
 
             override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) { onDone?.invoke(bar.progress) }
         })
-        box.addView(row, lp(14))
+        box.addView(row, lp(10))
         box.addView(bar)
     }
 
@@ -276,7 +277,7 @@ class Ui(private val a: Activity) {
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(0, dp(if (elderly) 14 else 9), 0, dp(if (elderly) 14 else 9))
+        row.setPadding(0, dp(if (elderly) 12 else 6), 0, dp(if (elderly) 12 else 6))
 
         val texts = LinearLayout(a)
         texts.orientation = LinearLayout.VERTICAL
@@ -307,7 +308,7 @@ class Ui(private val a: Activity) {
         selected: Int,
         onPick: (Int) -> Unit
     ) {
-        box.addView(tv(title, 15.5f, pal.text, false), lp(14))
+        box.addView(tv(title, 15f, pal.text, false), lp(10))
 
         val wrap = LinearLayout(a)
         wrap.orientation = LinearLayout.HORIZONTAL
@@ -318,7 +319,7 @@ class Ui(private val a: Activity) {
         for (i in options.indices) {
             val ch = tv(options[i], 13.5f, pal.text, false)
             ch.gravity = Gravity.CENTER
-            ch.setPadding(dp(4), dp(if (elderly) 15 else 10), dp(4), dp(if (elderly) 15 else 10))
+            ch.setPadding(dp(2), dp(if (elderly) 13 else 8), dp(2), dp(if (elderly) 13 else 8))
             wrap.addView(ch, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             chips.add(ch)
         }
@@ -338,7 +339,7 @@ class Ui(private val a: Activity) {
                 onPick(i)
             }
         }
-        box.addView(wrap, lp(8))
+        box.addView(wrap, lp(6))
     }
 
     // kind: 0 = filled, 1 = tonal, 2 = danger tonal

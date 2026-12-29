@@ -32,23 +32,23 @@ object SettingsPage {
         val ui = a.ui
         val prefs = a.prefs
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الإعدادات", "كل حاجة في مكانها: المظهر، الرفيق، النسخ الاحتياطي"))
+        root.addView(ui.pageTitle("الإعدادات", null))
 
         root.addView(
-            ui.group(Icons.EYE, "سهولة الاستخدام", "وضع كبار السن: خط أكبر وأزرار أوضح", false) { b ->
+            ui.group(Icons.EYE, "سهولة الاستخدام", "خط أكبر وأزرار أوضح", false) { b ->
                 ui.addSwitch(
                     b, "تشغيل وضع كبار السن",
-                    "بيكبّر الخط والأزرار ويطوي الإعدادات المتقدمة، ويرجع كل حاجة زي ما كانت لما تقفله",
+                    null,
                     prefs.getBoolean("elderly", false)
                 ) { v ->
                     Prefs.setBool(a, "elderly", v)
-                    a.recreate()
+                    a.refreshAppearance()
                 }
-            }, ui.lp(14)
+            }, ui.lp(12)
         )
 
         root.addView(
-            ui.group(null, "رفيق يقين", "اختيار الرفيق وكل إعداداته في صفحة واحدة مرتبة", true) { b ->
+            ui.group(null, "رفيق يقين", "اختياره وإعداداته", true) { b ->
                 val pick = ui.btn("اختار رفيقك وإعداداته", 1)
                 pick.setOnClickListener { a.openSub(CompanionPage.build(a)) }
                 b.addView(pick, ui.lp(10))
@@ -59,268 +59,155 @@ object SettingsPage {
         )
 
         root.addView(
-            ui.group(Icons.DROP, "المظهر والخط", "الثيم والثيمات الحية وخط التطبيق — معاينة فورية قبل التطبيق", true) { b ->
-                // ---------- instant preview state ----------
-                var pendingTheme = prefs.getInt(Keys.THEME, 0)
-                var pendingLiving = prefs.getInt(Keys.LIVING, 0).coerceIn(0, 4)
-                var pendingCustom = prefs.getInt(Keys.THEME_CUSTOM, 0)
-                if (pendingCustom == 0) pendingCustom =
-                    android.graphics.Color.parseColor("#0E7C5B")
-
-                fun pendingPal(): Pal = when {
-                    pendingLiving > 0 && pendingTheme == Themes.CUSTOM ->
-                        Themes.livingPalCustom(pendingCustom)
-                    pendingLiving > 0 -> Themes.livingPal(pendingTheme)
-                    pendingTheme == Themes.CUSTOM ->
-                        Themes.buildCustom(pendingCustom, ui.dark, ui.black)
-                    else -> Themes.build(pendingTheme, ui.dark, ui.black)
-                }
-
-                val previewBox = LinearLayout(a)
-                previewBox.orientation = LinearLayout.VERTICAL
-                b.addView(ui.tv("معاينة فورية", 15.5f, ui.pal.text, true), ui.lp(6))
-                b.addView(previewBox, ui.lp(8))
-
-                fun renderPreview() {
-                    previewBox.removeAllViews()
-                    val pal = pendingPal()
-                    val phone = LinearLayout(a)
-                    phone.orientation = LinearLayout.VERTICAL
-                    val pg = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(pal.bg, pal.preview)
-                    )
-                    pg.cornerRadius = ui.dp(24).toFloat()
-                    pg.setStroke(ui.dp(1), pal.line)
-                    phone.background = pg
-                    phone.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(12))
-
-                    val titleRow = LinearLayout(a)
-                    titleRow.orientation = LinearLayout.HORIZONTAL
-                    titleRow.gravity = Gravity.CENTER_VERTICAL
-                    titleRow.addView(ui.tv("يقين", 20f, pal.text, true),
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    val chip = ui.tv(
-                        when (pendingLiving) {
-                            1 -> "سماء الصلاة 🌙"
-                            2 -> "المحراب الحي"
-                            3 -> "حديقة النور"
-                            4 -> "بحر السكينة"
-                            else -> pal.name
-                        }, 11.5f, pal.accent, true
-                    )
-                    chip.background = ui.round(ui.withAlpha(pal.accent, 34), 999)
-                    chip.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
-                    titleRow.addView(chip)
-                    phone.addView(titleRow)
-
-                    // mini card with icons in the pending accent
-                    val mini = LinearLayout(a)
-                    mini.orientation = LinearLayout.VERTICAL
-                    val mg = GradientDrawable()
-                    mg.setColor(pal.card)
-                    mg.cornerRadius = ui.dp(18).toFloat()
-                    mg.setStroke(ui.dp(1), pal.line)
-                    mini.background = mg
-                    mini.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
-                    mini.addView(ui.tv("الصلاة الجاية", 13f, pal.sub, false))
-                    mini.addView(ui.tv("المغرب ٥:٠٤", 22f, pal.text, true), ui.lp(2))
-                    val iconRow = LinearLayout(a)
-                    iconRow.orientation = LinearLayout.HORIZONTAL
-                    for (spec in listOf(Icons.HOME, Icons.TARGET, Icons.WAVE, Icons.HEART, Icons.GEAR)) {
-                        val tile = FrameLayout(a)
-                        tile.background = ui.round(ui.withAlpha(pal.accent, 36), 12)
-                        tile.addView(ui.ic(spec, pal.accent),
-                            FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER))
-                        val tp = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
-                        tp.marginEnd = ui.dp(8)
-                        iconRow.addView(tile, tp)
-                    }
-                    mini.addView(iconRow, ui.lp(10))
-                    val btn = ui.tv("سبحان الله", 15f, pal.onAccent, true)
-                    btn.gravity = Gravity.CENTER
-                    val bg2 = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(pal.accent, pal.accent2)
-                    )
-                    bg2.cornerRadius = ui.dp(14).toFloat()
-                    btn.background = bg2
-                    btn.setPadding(0, ui.dp(11), 0, ui.dp(11))
-                    mini.addView(btn, ui.lp(12))
-                    phone.addView(mini, ui.lp(12))
-
-                    // mini bottom nav
-                    val nav = LinearLayout(a)
-                    nav.orientation = LinearLayout.HORIZONTAL
-                    nav.background = ui.round(pal.card, 16, pal.line)
-                    nav.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
-                    val navSpecs = listOf(Icons.HOME, Icons.TARGET, Icons.CHECK, Icons.WAVE, Icons.GEAR)
-                    for ((idx, spec) in navSpecs.withIndex()) {
-                        val cell = FrameLayout(a)
-                        if (idx == 0) cell.background =
-                            ui.round(ui.withAlpha(pal.accent, 40), 999)
-                        cell.addView(
-                            ui.ic(spec, if (idx == 0) pal.accent else pal.sub),
-                            FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER)
-                        )
-                        nav.addView(cell,
-                            LinearLayout.LayoutParams(0, ui.dp(34), 1f))
-                    }
-                    phone.addView(nav, ui.lp(12))
-                    previewBox.addView(phone)
-                }
-                renderPreview()
-
-                val applyBtn = ui.btn("تطبيق الثيم", 0)
-                applyBtn.setOnClickListener {
-                    Prefs.setInt(a, Keys.THEME, pendingTheme)
-                    Prefs.setInt(a, Keys.LIVING, pendingLiving)
-                    Prefs.setInt(a, Keys.THEME_CUSTOM, pendingCustom)
-                    a.recreate()
-                }
-                b.addView(applyBtn, ui.lp(12, ui.dp(52)))
-                b.addView(ui.note("دوس على أي ثيم أو حرّك اللون، المعاينة فوق تتغير فورًا. التطبيق كله بيتلون بس لما تدوس «تطبيق الثيم»."), ui.lp(6))
-
+            ui.group(Icons.DROP, "المظهر", "دوس على أي اختيار يطبق فورًا وانت في مكانك", true) { b ->
+                // Screen mode: one row of chips, applies in place.
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),
                     prefs.getInt(Keys.MODE, 0).coerceIn(0, 3)
                 ) { i ->
                     Prefs.setInt(a, Keys.MODE, i)
-                    a.recreate()
+                    a.refreshAppearance()
                 }
 
-                // ---------- living themes ----------
-                b.addView(ui.tv("الثيمات الحية التفاعلية", 15.5f, ui.pal.text, true), ui.lp(18))
-                b.addView(ui.note("خلفيات حية بتتحرك وتتفاعل مع وقت الصلاة وعدّ الذكر ولمسك، وتتلون بلون الثيم اللي تختاره تحت."), ui.lp(4))
+                // Living themes: compact 3-across grid, name only.
+                b.addView(ui.tv("الثيمات الحية", 15f, ui.pal.text, true), ui.lp(14))
                 val livingInfo = listOf(
-                    Triple("بدون", "خلفية هادية ثابتة بلون الثيم", 0),
-                    Triple("سماء الصلاة 🌙", "سماء بتتغير مع مواقيت الصلاة، وكل عدّة نجوم دهبية", 1),
-                    Triple("المحراب الحي", "قوس محراب مضيء وأشعة نور وفانوس هلال يتمايل، والعدّ يطلع حلقة نور", 2),
-                    Triple("حديقة النور", "بتلات وورق بيطير وتلال هادية، ويراعات بالليل، والعدّ يفتّح نور", 3),
-                    Triple("بحر السكينة", "موج طبقات وقمر وانعكاسه بيبرق، لمسك يعمل تموّج والعدّ يرش نور", 4)
+                    "بدون" to 0, "سماء الصلاة" to 1, "المحراب الحي" to 2,
+                    "حديقة النور" to 3, "بحر السكينة" to 4
                 )
+                val curLiving = prefs.getInt(Keys.LIVING, 0).coerceIn(0, 4)
                 var lrow: LinearLayout? = null
                 for ((idx, info) in livingInfo.withIndex()) {
-                    if (idx % 2 == 0) {
+                    if (idx % 3 == 0) {
                         val r = LinearLayout(a)
                         r.orientation = LinearLayout.HORIZONTAL
-                        b.addView(r, ui.lp(10))
+                        b.addView(r, ui.lp(8))
                         lrow = r
                     }
-                    val card = livingCard(a, info.first, info.second, info.third,
-                        info.third == pendingLiving) {
-                        pendingLiving = info.third
-                        renderPreview()
+                    val card = livingCard(a, info.first, info.second, info.second == curLiving) {
+                        Prefs.setInt(a, Keys.LIVING, info.second)
+                        a.refreshAppearance()
                     }
                     val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    p.marginStart = ui.dp(5); p.marginEnd = ui.dp(5)
+                    p.marginStart = ui.dp(4); p.marginEnd = ui.dp(4)
                     lrow?.addView(card, p)
                 }
+                // fill the last row so cards stay equal width
+                if (livingInfo.size % 3 != 0) {
+                    repeat(3 - livingInfo.size % 3) {
+                        val p = LinearLayout.LayoutParams(0, 1, 1f)
+                        p.marginStart = ui.dp(4); p.marginEnd = ui.dp(4)
+                        lrow?.addView(View(a), p)
+                    }
+                }
 
-                // ---------- colour families (original showcase) ----------
-                b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, true), ui.lp(18))
-                b.addView(ui.note("الثيم بيتلون بيه التطبيق كله: الكروت والأيقونات والأزرار والتنقل والنصوص. كارت الأذان وكارت السلسلة البرتقالي ثابتين كما هما."), ui.lp(4))
+                // Colour themes: compact 4-across grid of dots + names.
+                b.addView(ui.tv("لون الثيم", 15f, ui.pal.text, true), ui.lp(14))
+                val curTheme = prefs.getInt(Keys.THEME, 0)
                 var row: LinearLayout? = null
                 for (i in Themes.fams.indices) {
-                    if (i % 2 == 0) {
+                    if (i % 4 == 0) {
                         val r = LinearLayout(a)
                         r.orientation = LinearLayout.HORIZONTAL
-                        b.addView(r, ui.lp(10))
+                        b.addView(r, ui.lp(8))
                         row = r
                     }
-                    val card = themeCard(a, i, i == pendingTheme) {
-                        pendingTheme = i
-                        renderPreview()
+                    val card = themeCard(a, i, i == curTheme) {
+                        Prefs.setInt(a, Keys.THEME, i)
+                        a.refreshAppearance()
                     }
                     val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    p.marginStart = ui.dp(5); p.marginEnd = ui.dp(5)
+                    p.marginStart = ui.dp(4); p.marginEnd = ui.dp(4)
                     row?.addView(card, p)
                 }
 
-                // ---------- full custom colour ----------
-                b.addView(ui.tv("لونك الخاص", 15.5f, ui.pal.text, true), ui.lp(18))
-                b.addView(ui.note("اختر أي لون في الدنيا: درجة اللون وقوته، والمعاينة فوق توريك النتيجة على الأيقونات والكروت والأزرار فورًا."), ui.lp(4))
+                // Custom colour: preset dots side by side + one hue slider.
+                b.addView(ui.tv("لونك الخاص", 15f, ui.pal.text, true), ui.lp(14))
+                val dotRow = LinearLayout(a)
+                dotRow.orientation = LinearLayout.HORIZONTAL
+                dotRow.gravity = Gravity.CENTER
+                b.addView(dotRow, ui.lp(8))
+                for (hueDeg in listOf(0, 30, 55, 130, 170, 205, 260, 320)) {
+                    val col = android.graphics.Color.HSVToColor(
+                        floatArrayOf(hueDeg.toFloat(), 0.72f, 0.72f)
+                    )
+                    val dot = FrameLayout(a)
+                    val dg = GradientDrawable()
+                    dg.shape = GradientDrawable.OVAL
+                    dg.setColor(col)
+                    if (curTheme == Themes.CUSTOM &&
+                        prefs.getInt(Keys.THEME_CUSTOM, 0) == col
+                    ) dg.setStroke(ui.dp(3), ui.pal.text)
+                    dot.background = dg
+                    dot.setOnClickListener {
+                        Prefs.setInt(a, Keys.THEME_CUSTOM, col)
+                        Prefs.setInt(a, Keys.THEME, Themes.CUSTOM)
+                        a.refreshAppearance()
+                    }
+                    val p = LinearLayout.LayoutParams(ui.dp(34), ui.dp(34))
+                    p.marginStart = ui.dp(4); p.marginEnd = ui.dp(4)
+                    dotRow.addView(dot, p)
+                }
                 val hsvArr = FloatArray(3)
-                android.graphics.Color.colorToHSV(pendingCustom, hsvArr)
+                val curCustom = prefs.getInt(Keys.THEME_CUSTOM, 0)
+                if (curCustom != 0) android.graphics.Color.colorToHSV(curCustom, hsvArr)
                 var hue = hsvArr[0]
-                var sat = (hsvArr[1] * 100).toInt().coerceIn(15, 100)
-                fun applyCustom() {
-                    pendingCustom = android.graphics.Color.HSVToColor(
-                        floatArrayOf(hue, sat / 100f, 0.72f)
+                ui.addSlider(b, "درجة اللون", 360, hue.toInt(), { "$it°" }, { v ->
+                    hue = v.toFloat()
+                }) { v ->
+                    val col = android.graphics.Color.HSVToColor(
+                        floatArrayOf(v.toFloat(), 0.72f, 0.72f)
                     )
-                    pendingTheme = Themes.CUSTOM
-                    renderPreview()
-                }
-                ui.addSlider(b, "درجة اللون", 360, hue.toInt(), { "$it°" }) { v ->
-                    hue = v.toFloat(); applyCustom()
-                }
-                // rainbow strip under the hue slider
-                val strip = View(a)
-                val rainbow = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(
-                        android.graphics.Color.RED, android.graphics.Color.YELLOW,
-                        android.graphics.Color.GREEN, android.graphics.Color.CYAN,
-                        android.graphics.Color.BLUE, android.graphics.Color.MAGENTA,
-                        android.graphics.Color.RED
-                    )
-                )
-                rainbow.cornerRadius = ui.dp(999).toFloat()
-                strip.background = rainbow
-                b.addView(strip, ui.lp(2, ui.dp(10)))
-                ui.addSlider(b, "قوة اللون", 100, sat, { "$it٪" }) { v ->
-                    sat = v.coerceIn(15, 100); applyCustom()
+                    Prefs.setInt(a, Keys.THEME_CUSTOM, col)
+                    Prefs.setInt(a, Keys.THEME, Themes.CUSTOM)
+                    a.refreshAppearance()
                 }
 
-                val names = ArrayList<String>()
-                names.add("Tajawal")
-                names.add("Almarai")
-                names.add("Amiri")
-                names.add("Ruqaa")
-                names.add("النظام")
+                // Font: chips row + two small buttons side by side.
+                val names = listOf("Tajawal", "Almarai", "Amiri", "Ruqaa", "النظام")
                 ui.addChoices(
                     b, "خط التطبيق", names,
                     prefs.getInt(Keys.UI_FONT, 0).coerceIn(0, 4)
                 ) { i ->
                     Prefs.setInt(a, Keys.UI_FONT, i)
                     if (i >= Fonts.pairs.size || Fonts.isReady(a, i)) {
-                        a.recreate()
+                        a.refreshAppearance()
                     } else {
                         Toast.makeText(a, "جاري تحميل الخط…", Toast.LENGTH_SHORT).show()
                         Fonts.download(a, i) { ok ->
                             a.runOnUiThread {
-                                if (ok) {
-                                    a.recreate()
-                                } else {
-                                    Toast.makeText(
-                                        a, "مقدرتش أحمّل الخط، اتأكد من النت",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
+                                if (ok) a.refreshAppearance()
+                                else Toast.makeText(
+                                    a, "مقدرتش أحمّل الخط، اتأكد من النت",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     }
                 }
-                b.addView(
-                    ui.note("لو اخترت ملف خط من موبايلك بيتطبق على كل التطبيق"),
-                    ui.lp(12)
-                )
-                val pick = ui.btn("اختيار ملف خط (TTF أو OTF)", 1)
+                val fontRow = LinearLayout(a)
+                fontRow.orientation = LinearLayout.HORIZONTAL
+                b.addView(fontRow, ui.lp(8))
+                val pick = ui.btn("ملف خط من موبايلك", 1)
                 pick.setOnClickListener { a.pickFile(102, "*/*") }
-                b.addView(pick, ui.lp(8, ui.dp(48)))
-                val reset = ui.btn("إلغاء الخط المخصص", 1)
+                val pp = LinearLayout.LayoutParams(0, ui.dp(46), 1f)
+                pp.marginEnd = ui.dp(4)
+                fontRow.addView(pick, pp)
+                val reset = ui.btn("إلغاء المخصص", 1)
                 reset.setOnClickListener {
                     Fonts.uiFile(a).delete()
-                    a.recreate()
+                    a.refreshAppearance()
                 }
-                b.addView(reset, ui.lp(8, ui.dp(48)))
-            }, ui.lp(14)
+                val rp = LinearLayout.LayoutParams(0, ui.dp(46), 1f)
+                rp.marginStart = ui.dp(4)
+                fontRow.addView(reset, rp)
+            }, ui.lp(12)
         )
 
         ExtraSettings.addTo(a, root)
 
         root.addView(
-            ui.group(Icons.INFO, "عن التطبيق", null, true) { b ->
+            ui.group(Icons.INFO, "عن التطبيق", null, false) { b ->
                 val ver = try {
                     a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "1.0"
                 } catch (e: Exception) {
@@ -420,7 +307,7 @@ object SettingsPage {
      * One colour family in the original showcase the user liked:
      * a big gradient circle with a drawn check when chosen, and the
      * family name under it, on the family's own background.
-     * Tapping only previews; applying is the explicit button above.
+     * One tap applies it immediately, in place.
      */
     private fun themeCard(
         a: MainActivity, i: Int, selected: Boolean, onPick: () -> Unit
@@ -437,7 +324,7 @@ object SettingsPage {
         bg.cornerRadius = ui.dp(20).toFloat()
         bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
         card.background = bg
-        card.setPadding(ui.dp(10), ui.dp(16), ui.dp(10), ui.dp(14))
+        card.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(8))
 
         val dot = FrameLayout(a)
         val dg = GradientDrawable(
@@ -450,17 +337,14 @@ object SettingsPage {
         if (selected) {
             dot.addView(
                 ui.ic(Icons.CHECK, pal.onAccent),
-                FrameLayout.LayoutParams(ui.dp(24), ui.dp(24), Gravity.CENTER)
+                FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER)
             )
         }
-        card.addView(dot, LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)))
+        card.addView(dot, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
 
-        val name = ui.tv(Themes.fams[i].name, 15.5f, pal.text, true)
+        val name = ui.tv(Themes.fams[i].name, 12f, pal.text, true)
         name.gravity = Gravity.CENTER
-        card.addView(name, ui.lp(10))
-        val cur = ui.tv(if (selected) "الثيم الحالي" else " ", 11.5f, pal.accent, false)
-        cur.gravity = Gravity.CENTER
-        card.addView(cur, ui.lp(3, ui.dp(20)))
+        card.addView(name, ui.lp(6))
 
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {
@@ -479,7 +363,7 @@ object SettingsPage {
 
     /** One living theme: a painted scene strip, name and what it does. */
     private fun livingCard(
-        a: MainActivity, title: String, desc: String, mode: Int,
+        a: MainActivity, title: String, mode: Int,
         selected: Boolean, onPick: () -> Unit
     ): View {
         val ui = a.ui
@@ -491,7 +375,7 @@ object SettingsPage {
         bg.cornerRadius = ui.dp(20).toFloat()
         bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
         card.background = bg
-        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+        card.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
 
         // scene strip painted in the current accent
         val scene = object : View(a) {
@@ -590,13 +474,11 @@ object SettingsPage {
             }
         }
         card.addView(scene, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(64)
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(44)
         ))
-        val t = ui.tv(title, 15f, pal.text, true)
-        card.addView(t, ui.lp(10))
-        card.addView(ui.note(desc), ui.lp(3))
-        val cur = ui.tv(if (selected) "مفعّل حاليًا" else " ", 11.5f, pal.accent, false)
-        card.addView(cur, ui.lp(4, ui.dp(20)))
+        val t = ui.tv(title, 12.5f, pal.text, true)
+        t.gravity = Gravity.CENTER
+        card.addView(t, ui.lp(6))
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {
                 v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start()

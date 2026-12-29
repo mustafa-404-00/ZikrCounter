@@ -274,12 +274,19 @@ object ExtraSettings {
                     ui.note("الأصوات اللي رفعتها مش بتتحفظ في النسخة، هتضيفها تاني بعد الاسترجاع"),
                     ui.lp(4)
                 )
-                val ex = ui.btn("حفظ نسخة احتياطية", 0)
+                val brow = LinearLayout(a)
+                brow.orientation = LinearLayout.HORIZONTAL
+                b.addView(brow, ui.lp(10))
+                val ex = ui.btn("حفظ نسخة", 0)
                 ex.setOnClickListener { a.exportBackup() }
-                b.addView(ex, ui.lp(12, ui.dp(50)))
+                val ep = LinearLayout.LayoutParams(0, ui.dp(48), 1f)
+                ep.marginEnd = ui.dp(4)
+                brow.addView(ex, ep)
                 val im = ui.btn("استرجاع نسخة", 1)
                 im.setOnClickListener { a.importBackup() }
-                b.addView(im, ui.lp(8, ui.dp(50)))
+                val ip = LinearLayout.LayoutParams(0, ui.dp(48), 1f)
+                ip.marginStart = ui.dp(4)
+                brow.addView(im, ip)
 
                 ui.addSwitch(
                     b, "تشغيل الدايرة بعد إعادة تشغيل الموبايل", null,
