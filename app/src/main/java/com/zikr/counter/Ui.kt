@@ -238,8 +238,8 @@ class Ui(private val a: Activity) {
         limit: Int,
         start: Int,
         fmt: (Int) -> String,
-        onChange: (Int) -> Unit,
-        onDone: ((Int) -> Unit)? = null
+        onDone: ((Int) -> Unit)? = null,
+        onChange: (Int) -> Unit
     ) {
         val row = LinearLayout(a)
         row.orientation = LinearLayout.HORIZONTAL

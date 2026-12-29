@@ -152,16 +152,15 @@ object SettingsPage {
                 val curCustom = prefs.getInt(Keys.THEME_CUSTOM, 0)
                 if (curCustom != 0) android.graphics.Color.colorToHSV(curCustom, hsvArr)
                 var hue = hsvArr[0]
-                ui.addSlider(b, "درجة اللون", 360, hue.toInt(), { "$it°" }, { v ->
-                    hue = v.toFloat()
-                }) { v ->
-                    val col = android.graphics.Color.HSVToColor(
-                        floatArrayOf(v.toFloat(), 0.72f, 0.72f)
-                    )
-                    Prefs.setInt(a, Keys.THEME_CUSTOM, col)
-                    Prefs.setInt(a, Keys.THEME, Themes.CUSTOM)
-                    a.refreshAppearance()
-                }
+                ui.addSlider(b, "درجة اللون", 360, hue.toInt(), { "$it°" },
+                    onDone = { v ->
+                        val col = android.graphics.Color.HSVToColor(
+                            floatArrayOf(v.toFloat(), 0.72f, 0.72f)
+                        )
+                        Prefs.setInt(a, Keys.THEME_CUSTOM, col)
+                        Prefs.setInt(a, Keys.THEME, Themes.CUSTOM)
+                        a.refreshAppearance()
+                    }) { v -> hue = v.toFloat() }
 
                 // Font: chips row + two small buttons side by side.
                 val names = listOf("Tajawal", "Almarai", "Amiri", "Ruqaa", "النظام")
