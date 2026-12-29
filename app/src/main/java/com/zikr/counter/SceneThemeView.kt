@@ -22,7 +22,7 @@ import kotlin.math.sin
 
 /**
  * Real scene themes: full photographic scenes bundled in the app
- * (assets/themes/*.b64, compressed WebP) — Prayer Sky mosque at dawn,
+ * (bundled compressed WebP scenes) — Prayer Sky mosque at dawn,
  * a chocolate-and-copper mihrab, a garden of light, a sea of calm.
  * The scene drifts with a slow parallax, breathes with a soft glow,
  * is gently tinted (blended) by the chosen theme colour, reacts to
