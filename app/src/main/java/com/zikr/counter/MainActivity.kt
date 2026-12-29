@@ -39,7 +39,6 @@ class MainActivity : Activity() {
     private var companion: CompanionOverlay? = null
     private var dhikrBtn: FrameLayout? = null
     private var dhikrIcon: IconView? = null
-    private var dhikrLabel: TextView? = null
     private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val dhikrTick = object : Runnable {
         override fun run() {
@@ -488,9 +487,6 @@ class MainActivity : Activity() {
      * (plays now, then repeats), tap again = off immediately.
      */
     private fun buildDhikrBtn(): View {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
         val btn = FrameLayout(this)
         btn.elevation = ui.dp(10).toFloat()
         val iv = ui.ic(Icons.WAVE, ui.pal.onAccent)
@@ -499,26 +495,15 @@ class MainActivity : Activity() {
         ui.ripple(btn)
         dhikrBtn = btn
         dhikrIcon = iv
-        row.addView(btn, LinearLayout.LayoutParams(ui.dp(60), ui.dp(60)))
-        val lab = ui.tv("", 12.5f, ui.pal.text, true)
-        lab.background = ui.round(ui.pal.card, 14)
-        lab.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
-        lab.elevation = ui.dp(6).toFloat()
-        dhikrLabel = lab
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        lp.marginStart = ui.dp(8)
-        row.addView(lab, lp)
         val fl = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            ui.dp(60), ui.dp(60),
             Gravity.BOTTOM or Gravity.START
         )
         fl.marginStart = ui.dp(14)
         fl.bottomMargin = ui.dp(92)
-        row.layoutParams = fl
+        btn.layoutParams = fl
         paintDhikrBtn()
-        return row
+        return btn
     }
 
     fun paintDhikrBtn() {
@@ -530,8 +515,6 @@ class MainActivity : Activity() {
         g.setColor(if (on) ui.pal.accent else ui.pal.chip)
         btn.background = g
         dhikrIcon?.setTint(if (on) ui.pal.onAccent else ui.pal.sub)
-        dhikrLabel?.text = Reliability.nextDhikrText(this)
-        dhikrLabel?.visibility = if (on) View.VISIBLE else View.GONE
     }
 
     fun toggleDhikr() {

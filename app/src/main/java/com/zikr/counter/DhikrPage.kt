@@ -210,31 +210,34 @@ object SoundPage {
         // ------------------------------------------------ main
         root.addView(
             ui.group(Icons.WAVE, "التذكير والتكرار", "كل قد إيه وكام مرة", true) { b ->
-                b.addView(ui.note("التشغيل والقفل من الأيقونة الثابتة تحت على الشمال في أي صفحة: دوسة تشغّل ودوسة تقفل."))
-                b.addView(ui.tv(Reliability.nextDhikrText(a), 15f, ui.pal.accent, true), ui.lp(8))
-                ui.addSlider(
-                    b, "يتكرر كل", 59,
-                    (prefs.getInt(Keys.R_MIN, 5) - 1).coerceIn(0, 59),
-                    { p -> (1 + p).toString() + " دقيقة" }
-                ) { p ->
-                    Prefs.setInt(a, Keys.R_MIN, 1 + p)
+                b.addView(ui.note("التشغيل والقفل من الأيقونة الثابتة تحت على الشمال في أي صفحة: دوسة تشغّل ودوسة تقفل. اختار اللي يناسبك وكل تعديل بيشتغل فورًا."))
+                val mins = intArrayOf(1, 3, 5, 10, 15, 30, 60)
+                ui.addChoices(
+                    b, "يتكرر كل",
+                    listOf("دقيقة", "3 دقايق", "5 دقايق", "10", "15", "30", "ساعة"),
+                    mins.indexOf(prefs.getInt(Keys.R_MIN, 5))
+                ) { i ->
+                    Prefs.setInt(a, Keys.R_MIN, mins[i])
                     a.paintDhikrBtn()
                 }
-                ui.addSlider(
-                    b, "عدد مرات تشغيل الصوت في كل مرة", 49,
-                    (prefs.getInt(Keys.R_REPEAT, 1) - 1).coerceIn(0, 49),
-                    { p -> (1 + p).toString() }
-                ) { p -> Prefs.setInt(a, Keys.R_REPEAT, 1 + p) }
-                ui.addSlider(
-                    b, "الفاصل بين كل مرة والتانية", 30,
-                    prefs.getInt(Keys.R_GAP, 1).coerceIn(0, 30),
-                    { p -> p.toString() + " ثانية" }
-                ) { p -> Prefs.setInt(a, Keys.R_GAP, p) }
-                ui.addSlider(
-                    b, "قوة الصوت", 90,
-                    (prefs.getInt(Keys.R_VOL, 90) - 10).coerceIn(0, 90),
-                    { p -> (10 + p).toString() + "%" }
-                ) { p -> Prefs.setInt(a, Keys.R_VOL, 10 + p) }
+                val reps = intArrayOf(1, 3, 5, 10)
+                ui.addChoices(
+                    b, "الصوت يشتغل كام مرة",
+                    listOf("مرة", "3 مرات", "5 مرات", "10 مرات"),
+                    reps.indexOf(prefs.getInt(Keys.R_REPEAT, 1))
+                ) { i -> Prefs.setInt(a, Keys.R_REPEAT, reps[i]) }
+                val gaps = intArrayOf(0, 1, 3, 5)
+                ui.addChoices(
+                    b, "الفاصل بين كل مرة",
+                    listOf("من غير", "ثانية", "3 ثواني", "5 ثواني"),
+                    gaps.indexOf(prefs.getInt(Keys.R_GAP, 1))
+                ) { i -> Prefs.setInt(a, Keys.R_GAP, gaps[i]) }
+                val vols = intArrayOf(50, 75, 100)
+                ui.addChoices(
+                    b, "قوة الصوت",
+                    listOf("هادي", "متوسط", "عالي"),
+                    vols.indexOf(prefs.getInt(Keys.R_VOL, 90))
+                ) { i -> Prefs.setInt(a, Keys.R_VOL, vols[i]) }
                 val test = ui.btn("جرّب الصوت", 0)
                 test.setOnClickListener {
                     val idx = currentIdx(a)
