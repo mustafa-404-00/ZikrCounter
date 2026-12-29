@@ -370,7 +370,8 @@ class MainActivity : Activity() {
         val line = View(this)
         line.background = ui.round(pal.gold, 999)
         val llp = LinearLayout.LayoutParams(ui.dp(72), ui.dp(4))
-        llp.topMargin = ui.dp(12)
+        // clear of the dots under «يقين» (ي/ق), never touching them
+        llp.topMargin = ui.dp(26)
         llp.gravity = Gravity.CENTER_HORIZONTAL
         box.addView(line, llp)
         val tag = ui.tv(

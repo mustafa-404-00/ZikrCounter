@@ -6,7 +6,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 
 object SettingsPage {
@@ -265,7 +264,7 @@ object SettingsPage {
             if (selected) pal.accent else pal.line
         )
         card.background = bg
-        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(16))
 
         // mini card inside the mini background
         val mini = LinearLayout(a)
@@ -289,12 +288,15 @@ object SettingsPage {
         val btnRow = LinearLayout(a)
         btnRow.orientation = LinearLayout.HORIZONTAL
         btnRow.gravity = Gravity.CENTER_VERTICAL
-        val pill = TextView(a)
-        pill.text = if (selected) "✓" else ""
-        pill.gravity = Gravity.CENTER
-        pill.setTextColor(pal.onAccent)
-        pill.textSize = 13f
-        pill.includeFontPadding = false
+        // drawn vector check, never a font glyph (some fonts lack ✓
+        // and render a tofu box instead)
+        val pill = FrameLayout(a)
+        if (selected) {
+            pill.addView(
+                ui.ic(Icons.CHECK, pal.onAccent),
+                FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER)
+            )
+        }
         val pg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(pal.accent, pal.accent2)
@@ -329,10 +331,12 @@ object SettingsPage {
         val name = ui.tv(Themes.fams[i].name, 15f, pal.text, true)
         name.gravity = Gravity.CENTER
         card.addView(name, ui.lp(10))
-        // reserved line on every card so rows stay equal height
-        val cur = ui.tv(if (selected) "الثيم الحالي" else " ", 11.5f, pal.accent, false)
+        // reserved fixed-height line on every card so rows stay equal
+        // height and «الثيم الحالي» can never clip into the card border
+        val cur = ui.tv(if (selected) "الثيم الحالي" else " ", 11.5f, pal.accent, false)
         cur.gravity = Gravity.CENTER
-        card.addView(cur, ui.lp(2))
+        cur.includeFontPadding = true
+        card.addView(cur, ui.lp(4, ui.dp(22)))
 
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {

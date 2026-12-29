@@ -2,6 +2,7 @@ package com.zikr.counter
 
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -59,6 +60,10 @@ object AdhanHero {
         val head = ui.tv("الصلاة القادمة", 13.5f, soft, false)
         val name = ui.tv("", 30f, Color.WHITE, true)
         val cd = ui.tv("", 46f, Color.WHITE, true)
+        // clock digits + colon in the body font: some display fonts
+        // lack the colon glyph and would show a tofu box in the time
+        name.typeface = Typeface.create(ui.bodyFace, Typeface.BOLD)
+        cd.typeface = Typeface.create(ui.bodyFace, Typeface.BOLD)
         val note = ui.tv("", 13.5f, soft, false)
         box.addView(head, ui.lp(14))
         box.addView(name, ui.lp(2))

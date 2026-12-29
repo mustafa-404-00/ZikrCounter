@@ -435,7 +435,9 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     private fun normalAvatarPx() = ui.dp(if (ui.elderly) 82 else 64)
-    private fun denseAvatarPx() = ui.dp(if (ui.elderly) 52 else 42)
+    // 32dp at x=2dp ends at 34dp, before the 37dp where option cards
+    // start (16 page + 16 group + 5 card margin): never touches a card
+    private fun denseAvatarPx() = ui.dp(if (ui.elderly) 34 else 32)
     private fun avatarSize() =
         if (curAvatarPx > 0) curAvatarPx else normalAvatarPx()
 
@@ -448,7 +450,7 @@ class CompanionOverlay(private val a: MainActivity) {
     }
 
     /** Bottom corner above the navigation, in the page margin. */
-    private fun dockX() = ui.dp(10).toFloat()
+    private fun dockX() = ui.dp(2).toFloat()
     private fun dockY() = maxY() - ui.dp(4)
 
     fun setDensePage(dense: Boolean) {
