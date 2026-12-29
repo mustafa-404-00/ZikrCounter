@@ -101,12 +101,12 @@ object SettingsPage {
                     }
                 }
 
-                // Colour themes: compact 4-across grid of dots + names.
+                // Colour themes: polished 3-across cards, one tap applies in place.
                 b.addView(ui.tv("لون الثيم", 15f, ui.pal.text, true), ui.lp(14))
                 val curTheme = prefs.getInt(Keys.THEME, 0)
                 var row: LinearLayout? = null
                 for (i in Themes.fams.indices) {
-                    if (i % 4 == 0) {
+                    if (i % 3 == 0) {
                         val r = LinearLayout(a)
                         r.orientation = LinearLayout.HORIZONTAL
                         b.addView(r, ui.lp(8))
@@ -323,7 +323,7 @@ object SettingsPage {
         bg.cornerRadius = ui.dp(20).toFloat()
         bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
         card.background = bg
-        card.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(8))
+        card.setPadding(ui.dp(6), ui.dp(14), ui.dp(6), ui.dp(12))
 
         val dot = FrameLayout(a)
         val dg = GradientDrawable(
@@ -331,6 +331,7 @@ object SettingsPage {
             intArrayOf(pal.accent, pal.accent2)
         )
         dg.shape = GradientDrawable.OVAL
+        dg.setStroke(ui.dp(2), ui.withAlpha(pal.text, 90))
         dot.background = dg
         dot.elevation = ui.dp(4).toFloat()
         if (selected) {
@@ -339,11 +340,21 @@ object SettingsPage {
                 FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER)
             )
         }
-        card.addView(dot, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
+        card.addView(dot, LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)))
 
-        val name = ui.tv(Themes.fams[i].name, 12f, pal.text, true)
+        val name = ui.tv(Themes.fams[i].name, 13f, pal.text, true)
         name.gravity = Gravity.CENTER
-        card.addView(name, ui.lp(6))
+        card.addView(name, ui.lp(8))
+        val bar = View(a)
+        val barBg = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(pal.accent, pal.accent2)
+        )
+        barBg.cornerRadius = ui.dp(3).toFloat()
+        bar.background = barBg
+        val barLp = LinearLayout.LayoutParams(ui.dp(34), ui.dp(5))
+        barLp.topMargin = ui.dp(7)
+        card.addView(bar, barLp)
 
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {
@@ -382,13 +393,24 @@ object SettingsPage {
                 super.onDraw(canvas)
                 val w = width.toFloat(); val h = height.toFloat()
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                paint.color = pal.preview
+                val sceneCols = when (mode) {
+                    1 -> intArrayOf(0xFF0B1D3A.toInt(), 0xFF1D4E6B.toInt())
+                    2 -> intArrayOf(0xFF2A1A08.toInt(), 0xFF6B4210.toInt())
+                    3 -> intArrayOf(0xFF0E2E1C.toInt(), 0xFF2E7D52.toInt())
+                    4 -> intArrayOf(0xFF06283D.toInt(), 0xFF14708F.toInt())
+                    else -> intArrayOf(pal.preview, pal.card)
+                }
+                paint.shader = android.graphics.LinearGradient(
+                    0f, 0f, w, h, sceneCols[0], sceneCols[1],
+                    android.graphics.Shader.TileMode.CLAMP
+                )
                 canvas.drawRoundRect(0f, 0f, w, h, ui.dp(14).toFloat(), ui.dp(14).toFloat(), paint)
+                paint.shader = null
                 when (mode) {
                     1 -> { // sky: crescent + stars + arc
                         paint.color = pal.gold
                         canvas.drawCircle(w * 0.72f, h * 0.34f, h * 0.20f, paint)
-                        paint.color = pal.preview
+                        paint.color = 0xFF14324E.toInt()
                         canvas.drawCircle(w * 0.80f, h * 0.27f, h * 0.17f, paint)
                         paint.color = pal.gold
                         for (k in 0 until 9) {
@@ -420,7 +442,7 @@ object SettingsPage {
                         paint.style = android.graphics.Paint.Style.FILL
                         paint.color = pal.gold
                         canvas.drawCircle(w * 0.5f, h * 0.38f, h * 0.10f, paint)
-                        paint.color = pal.preview
+                        paint.color = 0xFF4A2E0C.toInt()
                         canvas.drawCircle(w * 0.545f, h * 0.345f, h * 0.085f, paint)
                     }
                     3 -> { // garden: hills + petals
@@ -447,7 +469,7 @@ object SettingsPage {
                     4 -> { // sea: moon + waves
                         paint.color = pal.gold
                         canvas.drawCircle(w * 0.74f, h * 0.26f, h * 0.16f, paint)
-                        paint.color = pal.preview
+                        paint.color = 0xFF0B3D57.toInt()
                         canvas.drawCircle(w * 0.81f, h * 0.20f, h * 0.14f, paint)
                         paint.style = android.graphics.Paint.Style.STROKE
                         paint.strokeWidth = 2.6f * ui.d
@@ -473,9 +495,9 @@ object SettingsPage {
             }
         }
         card.addView(scene, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(44)
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(62)
         ))
-        val t = ui.tv(title, 12.5f, pal.text, true)
+        val t = ui.tv(title, 13f, pal.text, true)
         t.gravity = Gravity.CENTER
         card.addView(t, ui.lp(6))
         card.setOnTouchListener { v, e ->
