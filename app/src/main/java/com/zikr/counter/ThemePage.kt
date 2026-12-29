@@ -33,10 +33,10 @@ object SettingsPage {
         val ui = a.ui
         val prefs = a.prefs
         val root = ui.pageRoot()
-        root.addView(ui.pageTitle("الإعدادات", "المظهر، الخط، النسخ الاحتياطي، وعن التطبيق"))
+        root.addView(ui.pageTitle("الإعدادات", "كل حاجة في مكانها: المظهر، الرفيق، النسخ الاحتياطي"))
 
         root.addView(
-            ui.group(Icons.EYE, "وضع كبار السن", "خط أكبر وأزرار أوضح وإعدادات أبسط", true) { b ->
+            ui.group(Icons.EYE, "سهولة الاستخدام", "وضع كبار السن: خط أكبر وأزرار أوضح", false) { b ->
                 ui.addSwitch(
                     b, "تشغيل وضع كبار السن",
                     "بيكبّر الخط والأزرار ويطوي الإعدادات المتقدمة، ويرجع كل حاجة زي ما كانت لما تقفله",
@@ -60,7 +60,7 @@ object SettingsPage {
         )
 
         root.addView(
-            ui.group(Icons.DROP, "المظهر", "الثيم ووضع الشاشة", true) { b ->
+            ui.group(Icons.DROP, "المظهر والخط", "الثيم ووضع الشاشة وخط التطبيق", true) { b ->
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),
                     prefs.getInt(Keys.MODE, 0).coerceIn(0, 3)
@@ -99,11 +99,7 @@ object SettingsPage {
                     p.marginEnd = ui.dp(5)
                     row?.addView(card, p)
                 }
-            }, ui.lp(14)
-        )
 
-        root.addView(
-            ui.group(Icons.TEXT, "الخط", "بيتحمّل من النت أول مرة", false) { b ->
                 val names = ArrayList<String>()
                 names.add("Tajawal")
                 names.add("Almarai")
@@ -146,7 +142,7 @@ object SettingsPage {
                     a.recreate()
                 }
                 b.addView(reset, ui.lp(8, ui.dp(48)))
-            }, ui.lp(12)
+            }, ui.lp(14)
         )
 
         ExtraSettings.addTo(a, root)

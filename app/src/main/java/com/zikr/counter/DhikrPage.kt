@@ -182,35 +182,27 @@ object SoundPage {
         val root = ui.pageRoot()
         root.addView(ui.pageTitle("الذكر الصوتي", "يشتغل لوحده في الخلفية حتى لو الدايرة مقفولة"))
 
-        // ------------------------------------------------ library
+        // ------------------------------------------------ the one switch
         root.addView(
-            ui.group(Icons.NOTE, "مكتبة الأصوات", "أصواتك اللي ضفتها من موبايلك", true) { b ->
-                val sounds = Sounds.list(a)
-                val sel = currentIdx(a)
-                if (sounds.isEmpty()) {
-                    b.addView(
-                        ui.note("لسه مفيش أصوات. اضغط «إضافة ملف صوتي» واختار ملف من موبايلك (mp3 أو m4a أو wav)."),
-                        ui.lp(4)
-                    )
-                }
-                for (s in sounds) {
-                    b.addView(soundRow(a, s.first, s.second, s.first == sel), ui.lp(10))
-                }
-                val add = ui.btn("+  إضافة ملف صوتي", 0)
-                add.setOnClickListener { a.pickFile(101, "audio/*") }
-                b.addView(add, ui.lp(14, ui.dp(50)))
-
+            ui.group(Icons.WAVE, "تشغيل الذكر", "المفتاح الوحيد للذكر الصوتي في التطبيق كله", true) { b ->
                 ui.addSwitch(
-                    b, "تبديل بين الأصوات", "كل مرة يشتغل صوت من المكتبة بالترتيب",
-                    prefs.getBoolean(Keys.SND_ROT, false)
-                ) { v -> Prefs.setBool(a, Keys.SND_ROT, v) }
+                    b, "الذكر الصوتي", "شغّله واقفله من هنا بس",
+                    prefs.getBoolean(Keys.R_ON, false)
+                ) { v ->
+                    if (v && Sounds.list(a).isEmpty()) {
+                        Toast.makeText(a, "ضيف ملف صوتي الأول من مكتبة الأصوات تحت", Toast.LENGTH_LONG).show()
+                        a.recreate()
+                    } else {
+                        a.setReminder(v)
+                    }
+                }
             }, ui.lp(14)
         )
 
         // ------------------------------------------------ main
         root.addView(
             ui.group(Icons.WAVE, "التذكير والتكرار", "كل قد إيه وكام مرة", true) { b ->
-                b.addView(ui.note("التشغيل والقفل من الأيقونة الثابتة تحت على الشمال في أي صفحة: دوسة تشغّل ودوسة تقفل. اختار اللي يناسبك وكل تعديل بيشتغل فورًا."))
+                b.addView(ui.note("اختار اللي يناسبك وكل تعديل بيشتغل فورًا."))
                 val mins = intArrayOf(1, 3, 5, 10, 15, 30, 60)
                 ui.addChoices(
                     b, "يتكرر كل",
@@ -218,8 +210,7 @@ object SoundPage {
                     mins.indexOf(prefs.getInt(Keys.R_MIN, 5))
                 ) { i ->
                     Prefs.setInt(a, Keys.R_MIN, mins[i])
-                    a.paintDhikrBtn()
-                }
+                                    }
                 val reps = intArrayOf(1, 3, 5, 10)
                 ui.addChoices(
                     b, "الصوت يشتغل كام مرة",
@@ -251,20 +242,41 @@ object SoundPage {
             }, ui.lp(12)
         )
 
+        // ------------------------------------------------ library
+        root.addView(
+            ui.group(Icons.NOTE, "مكتبة الأصوات", "أصواتك اللي ضفتها من موبايلك", true) { b ->
+                val sounds = Sounds.list(a)
+                val sel = currentIdx(a)
+                if (sounds.isEmpty()) {
+                    b.addView(
+                        ui.note("لسه مفيش أصوات. اضغط «إضافة ملف صوتي» واختار ملف من موبايلك (mp3 أو m4a أو wav)."),
+                        ui.lp(4)
+                    )
+                }
+                for (s in sounds) {
+                    b.addView(soundRow(a, s.first, s.second, s.first == sel), ui.lp(10))
+                }
+                val add = ui.btn("+  إضافة ملف صوتي", 0)
+                add.setOnClickListener { a.pickFile(101, "audio/*") }
+                b.addView(add, ui.lp(14, ui.dp(50)))
+
+                ui.addSwitch(
+                    b, "تبديل بين الأصوات", "كل مرة يشتغل صوت من المكتبة بالترتيب",
+                    prefs.getBoolean(Keys.SND_ROT, false)
+                ) { v -> Prefs.setBool(a, Keys.SND_ROT, v) }
+            }, ui.lp(14)
+        )
+
         // ------------------------------------------------ schedule
         root.addView(
-            ui.group(Icons2.CLOCK, "جدول التشغيل", "حدد الفترة اللي يشتغل فيها", false) { b ->
+            ui.group(Icons2.CLOCK, "أوقات التشغيل والسكوت", "فترة التشغيل ووضع النوم", false) { b ->
                 ui.addSwitch(
                     b, "تحديد وقت للتشغيل", "برة الفترة دي مفيش صوت",
                     prefs.getBoolean(Keys.R_WIN, false)
                 ) { v -> Prefs.setBool(a, Keys.R_WIN, v) }
                 b.addView(timeBtn(a, "من", K4.W_FROM, 480), ui.lp(10, ui.dp(50)))
                 b.addView(timeBtn(a, "إلى", K4.W_TO, 1320), ui.lp(8, ui.dp(50)))
-            }, ui.lp(12)
-        )
 
-        root.addView(
-            ui.group(Icons2.MOON, "وضع النوم", "سكوت تام في وقت راحتك", false) { b ->
                 ui.addSwitch(
                     b, "تفعيل وضع النوم", "مفيش أي صوت في الفترة دي",
                     prefs.getBoolean(K4.SLEEP, false)
@@ -328,7 +340,7 @@ object SoundPage {
         }
 
         root.addView(
-            ui.group(Icons.MOVE, "إمتى يشتغل وإمتى يسكت", "الشاشة المقفولة، الألعاب، ودقة التوقيت", false) { b ->
+            ui.group(Icons.MOVE, "خيارات متقدمة", "الشاشة المقفولة، الألعاب، ودقة التوقيت", false) { b ->
                 ui.addSwitch(
                     b, "يشتغل والشاشة مقفولة", "ضروري عشان يفضل شغال دايماً",
                     prefs.getBoolean(Keys.R_SCREEN, true)

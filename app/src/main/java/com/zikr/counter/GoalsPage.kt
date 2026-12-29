@@ -214,7 +214,7 @@ object GoalsPage {
         )
 
         root.addView(
-            ui.group(Icons.HEART, "السلسلة والتشجيع", "أيام متواصلة ورسائل تشجيع", false) { b ->
+            ui.group(Icons.HEART, "التشجيع والتنبيه", "السلسلة ورسائل التشجيع والاهتزاز عند العد", false) { b ->
                 ui.addSwitch(
                     b, "تفعيل السلسلة اليومية", "اليوم بيتحسب لما توصل للحد الأدنى",
                     prefs.getBoolean(K2.STREAK_ON, true)
@@ -245,11 +245,7 @@ object GoalsPage {
                     ui.note("سلسلتك الحالية: " + st + " يوم • أطول سلسلة: " + Stats.best(a)),
                     ui.lp(10)
                 )
-            }, ui.lp(12)
-        )
 
-        root.addView(
-            ui.group(Icons.WAVE, "الاهتزاز والصوت", "عند كل عدّة", false) { b ->
                 ui.addSlider(
                     b, "اهتزاز عند كل عدّة", 80,
                     prefs.getInt(K2.VIB_MS, 30).coerceIn(0, 80),
@@ -273,7 +269,7 @@ object ExtraSettings {
         val prefs = a.prefs
 
         root.addView(
-            ui.group(Icons.NOTE, "النسخ الاحتياطي", "احفظ إعداداتك وعدّاداتك وإحصائياتك", false) { b ->
+            ui.group(Icons.NOTE, "النسخ الاحتياطي والنظام", "احفظ إعداداتك، التشغيل التلقائي، وإعادة الضبط", false) { b ->
                 b.addView(
                     ui.note("الأصوات اللي رفعتها مش بتتحفظ في النسخة، هتضيفها تاني بعد الاسترجاع"),
                     ui.lp(4)
@@ -284,11 +280,7 @@ object ExtraSettings {
                 val im = ui.btn("استرجاع نسخة", 1)
                 im.setOnClickListener { a.importBackup() }
                 b.addView(im, ui.lp(8, ui.dp(50)))
-            }, ui.lp(12)
-        )
 
-        root.addView(
-            ui.group(Icons.GEAR, "النظام", "التشغيل التلقائي وإعادة الضبط", false) { b ->
                 ui.addSwitch(
                     b, "تشغيل الدايرة بعد إعادة تشغيل الموبايل", null,
                     prefs.getBoolean(K2.BOOT, false)
@@ -309,5 +301,6 @@ object ExtraSettings {
                 b.addView(rs, ui.lp(12, ui.dp(50)))
             }, ui.lp(12)
         )
+
     }
 }

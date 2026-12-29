@@ -68,14 +68,7 @@ object HomePage {
         // ------------------------------------------------ quick toggles
         val quick = ui.homeCard()
         quick.addView(ui.tv("اختصارات سريعة", 19f, pal.text, true))
-        quick.addView(ui.note("الذكر الصوتي: دوس الأيقونة الثابتة تحت على الشمال — دوسة تشغّل ودوسة تقفل."))
-        ui.addSwitch(
-            quick, "وضع كبار السن", "خط أكبر وأزرار أوضح",
-            prefs.getBoolean("elderly", false)
-        ) { v ->
-            Prefs.setBool(a, "elderly", v)
-            a.recreate()
-        }
+        quick.addView(ui.note("الذكر الصوتي بيتشغّل وبيتقفل من صفحة الذكر تحت."))
         val reset = ui.btn("تصفير العدّاد الحالي", 2)
         reset.setOnClickListener {
             prefs.edit().putInt(Keys.COUNT, 0).apply()

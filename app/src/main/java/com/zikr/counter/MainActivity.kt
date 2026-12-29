@@ -37,12 +37,9 @@ class MainActivity : Activity() {
     private var subView: View? = null
     private var skyView: PrayerSkyView? = null
     private var companion: CompanionOverlay? = null
-    private var dhikrBtn: FrameLayout? = null
-    private var dhikrIcon: IconView? = null
     private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val dhikrTick = object : Runnable {
         override fun run() {
-            paintDhikrBtn()
             dhikrHandler.postDelayed(this, 1000)
         }
     }
@@ -306,7 +303,6 @@ class MainActivity : Activity() {
         val comp = CompanionOverlay(this)
         companion = comp
         outer.addView(comp.root)
-        outer.addView(buildDhikrBtn())
         outer.addView(buildSplash())
         setContentView(outer)
         select(start.coerceIn(0, tabs.size - 1))
@@ -482,41 +478,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * THE dhikr switch for the whole app: one fixed icon, tap = on
-     * (plays now, then repeats), tap again = off immediately.
-     */
-    private fun buildDhikrBtn(): View {
-        val btn = FrameLayout(this)
-        btn.elevation = ui.dp(10).toFloat()
-        val iv = ui.ic(Icons.WAVE, ui.pal.onAccent)
-        btn.addView(iv, FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER))
-        btn.setOnClickListener { toggleDhikr() }
-        ui.ripple(btn)
-        dhikrBtn = btn
-        dhikrIcon = iv
-        val fl = FrameLayout.LayoutParams(
-            ui.dp(60), ui.dp(60),
-            Gravity.BOTTOM or Gravity.START
-        )
-        fl.marginStart = ui.dp(14)
-        fl.bottomMargin = ui.dp(92)
-        btn.layoutParams = fl
-        paintDhikrBtn()
-        return btn
-    }
-
-    fun paintDhikrBtn() {
-        val btn = dhikrBtn ?: return
-        if (!::prefs.isInitialized) return
-        val on = prefs.getBoolean(Keys.R_ON, false)
-        val g = android.graphics.drawable.GradientDrawable()
-        g.shape = android.graphics.drawable.GradientDrawable.OVAL
-        g.setColor(if (on) ui.pal.accent else ui.pal.chip)
-        btn.background = g
-        dhikrIcon?.setTint(if (on) ui.pal.onAccent else ui.pal.sub)
-    }
-
     fun toggleDhikr() {
         val on = !prefs.getBoolean(Keys.R_ON, false)
         if (on && Sounds.list(this).isEmpty()) {
@@ -531,7 +492,6 @@ class MainActivity : Activity() {
             else "الذكر اتقفل",
             Toast.LENGTH_SHORT
         ).show()
-        paintDhikrBtn()
     }
 
     fun setReminder(on: Boolean) {
@@ -547,7 +507,6 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
             }
         }
-        paintDhikrBtn()
     }
 
     fun syncReminder() {
