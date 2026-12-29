@@ -40,18 +40,18 @@ object Themes {
     // Index order is stable: an existing saved choice keeps its hue
     // family (0 emerald … 9 slate), the two new families are appended.
     val fams: List<Fam> = listOf(
-        Fam("زمردي", c("#0E7C5B"), c("#C9A24B"), 162f),
-        Fam("محيطي", c("#0E7490"), c("#14B8A6"), 193f),
-        Fam("ياقوت أزرق", c("#1D4ED8"), c("#7C9EFF"), 224f),
-        Fam("بنفسجي", c("#7C3AED"), c("#D977C5"), 262f),
-        Fam("وردي", c("#BE3455"), c("#E879A6"), 343f),
-        Fam("كهرماني", c("#B45309"), c("#D9A404"), 32f),
-        Fam("رملي", c("#8A6D4B"), c("#C9A24B"), 36f),
-        Fam("غابة", c("#3F7A1E"), c("#A3B81C"), 96f),
-        Fam("عقيقي", c("#B91C1C"), c("#EA7A28"), 4f),
-        Fam("حجري", c("#475569"), c("#38A3C7"), 215f),
-        Fam("ليلي ذهبي", c("#A87E14"), c("#31517D"), 222f),
-        Fam("نعناعي", c("#0F766E"), c("#E0A81C"), 174f)
+        Fam("Emerald", c("#0E7C5B"), c("#C9A24B"), 162f),
+        Fam("Ocean", c("#0E7490"), c("#14B8A6"), 193f),
+        Fam("Sapphire", c("#1D4ED8"), c("#7C9EFF"), 224f),
+        Fam("Orchid", c("#7C3AED"), c("#D977C5"), 262f),
+        Fam("Rose", c("#BE3455"), c("#E879A6"), 343f),
+        Fam("Amber", c("#B45309"), c("#D9A404"), 32f),
+        Fam("Sand", c("#8A6D4B"), c("#C9A24B"), 36f),
+        Fam("Forest", c("#3F7A1E"), c("#A3B81C"), 96f),
+        Fam("Ruby", c("#B91C1C"), c("#EA7A28"), 4f),
+        Fam("Slate", c("#475569"), c("#38A3C7"), 215f),
+        Fam("Gold Night", c("#A87E14"), c("#31517D"), 222f),
+        Fam("Mint", c("#0F766E"), c("#E0A81C"), 174f)
     )
 
     private fun c(hex: String): Int = Color.parseColor(hex)
@@ -128,8 +128,10 @@ object Themes {
      * dark and black modes are the same theme at three depths — not
      * three unrelated colour schemes.
      */
-    fun build(famIdx: Int, dark: Boolean, black: Boolean): Pal {
-        val f = fams[famIdx.coerceIn(0, fams.size - 1)]
+    fun build(famIdx: Int, dark: Boolean, black: Boolean): Pal =
+        buildFam(fams[famIdx.coerceIn(0, fams.size - 1)], dark, black)
+
+    fun buildFam(f: Fam, dark: Boolean, black: Boolean): Pal {
         val h = f.tintHue
         if (!dark) {
             return Pal(
@@ -164,6 +166,48 @@ object Themes {
             if (black) hsv(h, 0.22f, 0.10f) else hsv(h, 0.30f, 0.15f),
             if (black) hsv(h, 0.18f, 0.125f) else hsv(h, 0.24f, 0.17f),
             if (black) hsv(h, 0.16f, 0.17f) else hsv(h, 0.20f, 0.215f)
+        )
+    }
+
+    /** Index of the fully custom colour family. */
+    const val CUSTOM = 12
+
+    /** A family built from any colour the user picks: the partner
+     *  colour is a harmonious neighbour, neutrals tint to its hue. */
+    fun customFam(accent: Int): Fam {
+        val hsvArr = FloatArray(3)
+        Color.colorToHSV(accent, hsvArr)
+        val partner = hsv(hsvArr[0] + 36f, (hsvArr[1] * 0.85f).coerceIn(0.25f, 0.9f),
+            (hsvArr[2] * 0.92f).coerceIn(0.35f, 0.95f))
+        return Fam("Custom", accent, partner, hsvArr[0])
+    }
+
+    fun buildCustom(accent: Int, dark: Boolean, black: Boolean): Pal =
+        buildFam(customFam(accent), dark, black)
+
+    fun livingPalCustom(accent: Int): Pal = livingPalFam(customFam(accent))
+
+    /** Glass palette over any living theme, tinted by the family. */
+    fun livingPal(famIdx: Int): Pal =
+        livingPalFam(fams[famIdx.coerceIn(0, fams.size - 1)])
+
+    fun livingPalFam(f: Fam): Pal {
+        val accent = mix(f.accent, Color.WHITE, 0.38f)
+        val cardBase = hsv(f.tintHue, 0.45f, 0.16f)
+        val chipBase = hsv(f.tintHue, 0.40f, 0.24f)
+        return Pal(
+            f.name, true,
+            hsv(f.tintHue, 0.55f, 0.13f),
+            Color.argb(168, Color.red(cardBase), Color.green(cardBase), Color.blue(cardBase)),
+            c("#F8F3E4"),
+            hsv(f.tintHue, 0.14f, 0.84f),
+            accent,
+            mix(f.accent2, Color.WHITE, 0.30f),
+            onAccentFor(accent),
+            c("#E6B94A"),
+            hsv(f.tintHue, 0.50f, 0.18f),
+            Color.argb(110, Color.red(chipBase), Color.green(chipBase), Color.blue(chipBase)),
+            Color.argb(80, 255, 255, 255)
         )
     }
 }

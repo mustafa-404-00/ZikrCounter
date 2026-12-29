@@ -34,14 +34,24 @@ class Ui(private val a: Activity) {
     private val p0 = Prefs.of(a)
     val d: Float = a.resources.displayMetrics.density
     val black: Boolean = p0.getInt(Keys.MODE, 0) == 3
-    /** Living theme: 0 = none, 1 = Prayer Sky. */
-    val living: Int = p0.getInt(Keys.LIVING, 0)
+    /** Living theme: 0 none, 1 Prayer Sky, 2 Mihrab, 3 Garden, 4 Sea. */
+    val living: Int = p0.getInt(Keys.LIVING, 0).coerceIn(0, 4)
     /** Elderly mode: bigger text/targets, clearer contrast, advanced groups folded. */
     val elderly: Boolean = p0.getBoolean("elderly", false)
     val fontScale: Float = if (elderly) 1.3f else 1f
-    val dark: Boolean = living == 1 || computeDark()
-    val pal: Pal = if (living == 1) Themes.skyPal(p0.getInt(Keys.THEME, 0))
-    else Themes.build(p0.getInt(Keys.THEME, 0), dark, black)
+    val dark: Boolean = living > 0 || computeDark()
+    val pal: Pal = run {
+        val idx = p0.getInt(Keys.THEME, 0)
+        val custom = p0.getInt(Keys.THEME_CUSTOM, 0)
+        when {
+            living > 0 && idx == Themes.CUSTOM && custom != 0 ->
+                Themes.livingPalCustom(custom)
+            living > 0 -> Themes.livingPal(idx)
+            idx == Themes.CUSTOM && custom != 0 ->
+                Themes.buildCustom(custom, dark, black)
+            else -> Themes.build(idx, dark, black)
+        }
+    }
     val bodyFace: Typeface = Fonts.body(a) ?: Typeface.create("sans-serif", Typeface.NORMAL)
     val headFace: Typeface = Fonts.head(a) ?: Typeface.create("sans-serif-black", Typeface.NORMAL)
     private val boldFace: Typeface = Typeface.create(bodyFace, Typeface.BOLD)

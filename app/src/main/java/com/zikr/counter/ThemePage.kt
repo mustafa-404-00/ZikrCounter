@@ -59,7 +59,128 @@ object SettingsPage {
         )
 
         root.addView(
-            ui.group(Icons.DROP, "المظهر والخط", "الثيم ووضع الشاشة وخط التطبيق", true) { b ->
+            ui.group(Icons.DROP, "المظهر والخط", "الثيم والثيمات الحية وخط التطبيق — معاينة فورية قبل التطبيق", true) { b ->
+                // ---------- instant preview state ----------
+                var pendingTheme = prefs.getInt(Keys.THEME, 0)
+                var pendingLiving = prefs.getInt(Keys.LIVING, 0).coerceIn(0, 4)
+                var pendingCustom = prefs.getInt(Keys.THEME_CUSTOM, 0)
+                if (pendingCustom == 0) pendingCustom =
+                    android.graphics.Color.parseColor("#0E7C5B")
+
+                fun pendingPal(): Pal = when {
+                    pendingLiving > 0 && pendingTheme == Themes.CUSTOM ->
+                        Themes.livingPalCustom(pendingCustom)
+                    pendingLiving > 0 -> Themes.livingPal(pendingTheme)
+                    pendingTheme == Themes.CUSTOM ->
+                        Themes.buildCustom(pendingCustom, ui.dark, ui.black)
+                    else -> Themes.build(pendingTheme, ui.dark, ui.black)
+                }
+
+                val previewBox = LinearLayout(a)
+                previewBox.orientation = LinearLayout.VERTICAL
+                b.addView(ui.tv("معاينة فورية", 15.5f, ui.pal.text, true), ui.lp(6))
+                b.addView(previewBox, ui.lp(8))
+
+                fun renderPreview() {
+                    previewBox.removeAllViews()
+                    val pal = pendingPal()
+                    val phone = LinearLayout(a)
+                    phone.orientation = LinearLayout.VERTICAL
+                    val pg = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(pal.bg, pal.preview)
+                    )
+                    pg.cornerRadius = ui.dp(24).toFloat()
+                    pg.setStroke(ui.dp(1), pal.line)
+                    phone.background = pg
+                    phone.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(12))
+
+                    val titleRow = LinearLayout(a)
+                    titleRow.orientation = LinearLayout.HORIZONTAL
+                    titleRow.gravity = Gravity.CENTER_VERTICAL
+                    titleRow.addView(ui.tv("يقين", 20f, pal.text, true),
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    val chip = ui.tv(
+                        when (pendingLiving) {
+                            1 -> "سماء الصلاة 🌙"
+                            2 -> "المحراب الحي"
+                            3 -> "حديقة النور"
+                            4 -> "بحر السكينة"
+                            else -> pal.name
+                        }, 11.5f, pal.accent, true
+                    )
+                    chip.background = ui.round(ui.withAlpha(pal.accent, 34), 999)
+                    chip.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
+                    titleRow.addView(chip)
+                    phone.addView(titleRow)
+
+                    // mini card with icons in the pending accent
+                    val mini = LinearLayout(a)
+                    mini.orientation = LinearLayout.VERTICAL
+                    val mg = GradientDrawable()
+                    mg.setColor(pal.card)
+                    mg.cornerRadius = ui.dp(18).toFloat()
+                    mg.setStroke(ui.dp(1), pal.line)
+                    mini.background = mg
+                    mini.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+                    mini.addView(ui.tv("الصلاة الجاية", 13f, pal.sub, false))
+                    mini.addView(ui.tv("المغرب ٥:٠٤", 22f, pal.text, true), ui.lp(2))
+                    val iconRow = LinearLayout(a)
+                    iconRow.orientation = LinearLayout.HORIZONTAL
+                    for (spec in listOf(Icons.HOME, Icons.TARGET, Icons.WAVE, Icons.HEART, Icons.GEAR)) {
+                        val tile = FrameLayout(a)
+                        tile.background = ui.round(ui.withAlpha(pal.accent, 36), 12)
+                        tile.addView(ui.ic(spec, pal.accent),
+                            FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER))
+                        val tp = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40))
+                        tp.marginEnd = ui.dp(8)
+                        iconRow.addView(tile, tp)
+                    }
+                    mini.addView(iconRow, ui.lp(10))
+                    val btn = ui.tv("سبحان الله", 15f, pal.onAccent, true)
+                    btn.gravity = Gravity.CENTER
+                    val bg2 = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(pal.accent, pal.accent2)
+                    )
+                    bg2.cornerRadius = ui.dp(14).toFloat()
+                    btn.background = bg2
+                    btn.setPadding(0, ui.dp(11), 0, ui.dp(11))
+                    mini.addView(btn, ui.lp(12))
+                    phone.addView(mini, ui.lp(12))
+
+                    // mini bottom nav
+                    val nav = LinearLayout(a)
+                    nav.orientation = LinearLayout.HORIZONTAL
+                    nav.background = ui.round(pal.card, 16, pal.line)
+                    nav.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8))
+                    val navSpecs = listOf(Icons.HOME, Icons.TARGET, Icons.CHECK, Icons.WAVE, Icons.GEAR)
+                    for ((idx, spec) in navSpecs.withIndex()) {
+                        val cell = FrameLayout(a)
+                        if (idx == 0) cell.background =
+                            ui.round(ui.withAlpha(pal.accent, 40), 999)
+                        cell.addView(
+                            ui.ic(spec, if (idx == 0) pal.accent else pal.sub),
+                            FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER)
+                        )
+                        nav.addView(cell,
+                            LinearLayout.LayoutParams(0, ui.dp(34), 1f))
+                    }
+                    phone.addView(nav, ui.lp(12))
+                    previewBox.addView(phone)
+                }
+                renderPreview()
+
+                val applyBtn = ui.btn("تطبيق الثيم", 0)
+                applyBtn.setOnClickListener {
+                    Prefs.setInt(a, Keys.THEME, pendingTheme)
+                    Prefs.setInt(a, Keys.LIVING, pendingLiving)
+                    Prefs.setInt(a, Keys.THEME_CUSTOM, pendingCustom)
+                    a.recreate()
+                }
+                b.addView(applyBtn, ui.lp(12, ui.dp(52)))
+                b.addView(ui.note("دوس على أي ثيم أو حرّك اللون، المعاينة فوق تتغير فورًا. التطبيق كله بيتلون بس لما تدوس «تطبيق الثيم»."), ui.lp(6))
+
                 ui.addChoices(
                     b, "وضع الشاشة", listOf("تلقائي", "فاتح", "داكن", "أسود"),
                     prefs.getInt(Keys.MODE, 0).coerceIn(0, 3)
@@ -67,23 +188,38 @@ object SettingsPage {
                     Prefs.setInt(a, Keys.MODE, i)
                     a.recreate()
                 }
-                ui.addChoices(
-                    b, "الثيمات الحية", listOf("بدون", "سماء الصلاة 🌙"),
-                    prefs.getInt(Keys.LIVING, 0).coerceIn(0, 1)
-                ) { i ->
-                    Prefs.setInt(a, Keys.LIVING, i)
-                    a.recreate()
-                }
-                b.addView(
-                    ui.note(
-                        "سماء الصلاة: خلفية التطبيق سماء حية بتتغير مع مواقيت الصلاة، " +
-                            "وموضع الشمس أو القمر على القوس بيوريك تقدمك للصلاة الجاية، " +
-                            "وكل عدّة بتطلع نجوم دهبية. والثيم اللي تختاره تحت بيصبغ ألوانها وأزرارها وتنقلها."
-                    ), ui.lp(8)
+
+                // ---------- living themes ----------
+                b.addView(ui.tv("الثيمات الحية التفاعلية", 15.5f, ui.pal.text, true), ui.lp(18))
+                b.addView(ui.note("خلفيات حية بتتحرك وتتفاعل مع وقت الصلاة وعدّ الذكر ولمسك، وتتلون بلون الثيم اللي تختاره تحت."), ui.lp(4))
+                val livingInfo = listOf(
+                    Triple("بدون", "خلفية هادية ثابتة بلون الثيم", 0),
+                    Triple("سماء الصلاة 🌙", "سماء بتتغير مع مواقيت الصلاة، وكل عدّة نجوم دهبية", 1),
+                    Triple("المحراب الحي", "قوس محراب مضيء وأشعة نور وفانوس هلال يتمايل، والعدّ يطلع حلقة نور", 2),
+                    Triple("حديقة النور", "بتلات وورق بيطير وتلال هادية، ويراعات بالليل، والعدّ يفتّح نور", 3),
+                    Triple("بحر السكينة", "موج طبقات وقمر وانعكاسه بيبرق، لمسك يعمل تموّج والعدّ يرش نور", 4)
                 )
-                b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, false), ui.lp(16))
-                b.addView(ui.note("الثيم بيتلون بيه التطبيق كله: الكروت والأيقونات والأزرار والتنقل والنصوص. كارت الأذان وكارت السلسلة البرتقالي ثابتين كما هما."), ui.lp(6))
-                val cur = prefs.getInt(Keys.THEME, 0)
+                var lrow: LinearLayout? = null
+                for ((idx, info) in livingInfo.withIndex()) {
+                    if (idx % 2 == 0) {
+                        val r = LinearLayout(a)
+                        r.orientation = LinearLayout.HORIZONTAL
+                        b.addView(r, ui.lp(10))
+                        lrow = r
+                    }
+                    val card = livingCard(a, info.first, info.second, info.third,
+                        info.third == pendingLiving) {
+                        pendingLiving = info.third
+                        renderPreview()
+                    }
+                    val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    p.marginStart = ui.dp(5); p.marginEnd = ui.dp(5)
+                    lrow?.addView(card, p)
+                }
+
+                // ---------- colour families (original showcase) ----------
+                b.addView(ui.tv("الثيم", 15.5f, ui.pal.text, true), ui.lp(18))
+                b.addView(ui.note("الثيم بيتلون بيه التطبيق كله: الكروت والأيقونات والأزرار والتنقل والنصوص. كارت الأذان وكارت السلسلة البرتقالي ثابتين كما هما."), ui.lp(4))
                 var row: LinearLayout? = null
                 for (i in Themes.fams.indices) {
                     if (i % 2 == 0) {
@@ -92,11 +228,48 @@ object SettingsPage {
                         b.addView(r, ui.lp(10))
                         row = r
                     }
-                    val card = themeCard(a, i, i == cur)
+                    val card = themeCard(a, i, i == pendingTheme) {
+                        pendingTheme = i
+                        renderPreview()
+                    }
                     val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    p.marginStart = ui.dp(5)
-                    p.marginEnd = ui.dp(5)
+                    p.marginStart = ui.dp(5); p.marginEnd = ui.dp(5)
                     row?.addView(card, p)
+                }
+
+                // ---------- full custom colour ----------
+                b.addView(ui.tv("لونك الخاص", 15.5f, ui.pal.text, true), ui.lp(18))
+                b.addView(ui.note("اختر أي لون في الدنيا: درجة اللون وقوته، والمعاينة فوق توريك النتيجة على الأيقونات والكروت والأزرار فورًا."), ui.lp(4))
+                val hsvArr = FloatArray(3)
+                android.graphics.Color.colorToHSV(pendingCustom, hsvArr)
+                var hue = hsvArr[0]
+                var sat = (hsvArr[1] * 100).toInt().coerceIn(15, 100)
+                fun applyCustom() {
+                    pendingCustom = android.graphics.Color.HSVToColor(
+                        floatArrayOf(hue, sat / 100f, 0.72f)
+                    )
+                    pendingTheme = Themes.CUSTOM
+                    renderPreview()
+                }
+                ui.addSlider(b, "درجة اللون", 360, hue.toInt(), { "$it°" }) { v ->
+                    hue = v.toFloat(); applyCustom()
+                }
+                // rainbow strip under the hue slider
+                val strip = View(a)
+                val rainbow = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        android.graphics.Color.RED, android.graphics.Color.YELLOW,
+                        android.graphics.Color.GREEN, android.graphics.Color.CYAN,
+                        android.graphics.Color.BLUE, android.graphics.Color.MAGENTA,
+                        android.graphics.Color.RED
+                    )
+                )
+                rainbow.cornerRadius = ui.dp(999).toFloat()
+                strip.background = rainbow
+                b.addView(strip, ui.lp(2, ui.dp(10)))
+                ui.addSlider(b, "قوة اللون", 100, sat, { "$it٪" }) { v ->
+                    sat = v.coerceIn(15, 100); applyCustom()
                 }
 
                 val names = ArrayList<String>()
@@ -244,114 +417,198 @@ object SettingsPage {
     }
 
     /**
-     * One theme as a miniature of the app itself — background, card,
-     * accent button and text lines in that theme's own colours — so
-     * the choice is judged on the real result, not on a lone dot.
-     * The preview always uses the solid (non-sky) palette of the
-     * family in the current light/dark/black mode.
+     * One colour family in the original showcase the user liked:
+     * a big gradient circle with a drawn check when chosen, and the
+     * family name under it, on the family's own background.
+     * Tapping only previews; applying is the explicit button above.
      */
-    private fun themeCard(a: MainActivity, i: Int, selected: Boolean): View {
+    private fun themeCard(
+        a: MainActivity, i: Int, selected: Boolean, onPick: () -> Unit
+    ): View {
         val ui = a.ui
         val pal = Themes.build(i, ui.dark, ui.black)
-
         val card = LinearLayout(a)
         card.orientation = LinearLayout.VERTICAL
-        val bg = GradientDrawable()
-        bg.setColor(pal.bg)
-        bg.cornerRadius = ui.dp(20).toFloat()
-        bg.setStroke(
-            ui.dp(if (selected) 3 else 1),
-            if (selected) pal.accent else pal.line
+        card.gravity = Gravity.CENTER
+        val bg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(pal.bg, pal.preview)
         )
+        bg.cornerRadius = ui.dp(20).toFloat()
+        bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
         card.background = bg
-        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(16))
+        card.setPadding(ui.dp(10), ui.dp(16), ui.dp(10), ui.dp(14))
 
-        // mini card inside the mini background
-        val mini = LinearLayout(a)
-        mini.orientation = LinearLayout.VERTICAL
-        val mg = GradientDrawable()
-        mg.setColor(pal.card)
-        mg.cornerRadius = ui.dp(14).toFloat()
-        mg.setStroke(ui.dp(1), pal.line)
-        mini.background = mg
-        mini.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
-
-        val titleBar = View(a)
-        titleBar.background = ui.round(pal.text, 999)
-        mini.addView(titleBar, LinearLayout.LayoutParams(ui.dp(52), ui.dp(7)))
-        val subBar = View(a)
-        subBar.background = ui.round(pal.sub, 999)
-        val sbp = LinearLayout.LayoutParams(ui.dp(78), ui.dp(5))
-        sbp.topMargin = ui.dp(6)
-        mini.addView(subBar, sbp)
-
-        val btnRow = LinearLayout(a)
-        btnRow.orientation = LinearLayout.HORIZONTAL
-        btnRow.gravity = Gravity.CENTER_VERTICAL
-        // drawn vector check, never a font glyph (some fonts lack ✓
-        // and render a tofu box instead)
-        val pill = FrameLayout(a)
-        if (selected) {
-            pill.addView(
-                ui.ic(Icons.CHECK, pal.onAccent),
-                FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER)
-            )
-        }
-        val pg = GradientDrawable(
+        val dot = FrameLayout(a)
+        val dg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(pal.accent, pal.accent2)
         )
-        pg.cornerRadius = ui.dp(999).toFloat()
-        pill.background = pg
-        btnRow.addView(pill, LinearLayout.LayoutParams(ui.dp(46), ui.dp(22)))
-        val dot2 = View(a)
-        val dg = GradientDrawable()
         dg.shape = GradientDrawable.OVAL
-        dg.setColor(pal.accent2)
-        dot2.background = dg
-        val dp2 = LinearLayout.LayoutParams(ui.dp(14), ui.dp(14))
-        dp2.marginStart = ui.dp(8)
-        btnRow.addView(dot2, dp2)
-        val goldDot = View(a)
-        val gg = GradientDrawable()
-        gg.shape = GradientDrawable.OVAL
-        gg.setColor(pal.gold)
-        goldDot.background = gg
-        val dp3 = LinearLayout.LayoutParams(ui.dp(14), ui.dp(14))
-        dp3.marginStart = ui.dp(6)
-        btnRow.addView(goldDot, dp3)
-        val brp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        brp.topMargin = ui.dp(10)
-        mini.addView(btnRow, brp)
-        card.addView(mini)
+        dot.background = dg
+        dot.elevation = ui.dp(4).toFloat()
+        if (selected) {
+            dot.addView(
+                ui.ic(Icons.CHECK, pal.onAccent),
+                FrameLayout.LayoutParams(ui.dp(24), ui.dp(24), Gravity.CENTER)
+            )
+        }
+        card.addView(dot, LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)))
 
-        val name = ui.tv(Themes.fams[i].name, 15f, pal.text, true)
+        val name = ui.tv(Themes.fams[i].name, 15.5f, pal.text, true)
         name.gravity = Gravity.CENTER
         card.addView(name, ui.lp(10))
-        // reserved fixed-height line on every card so rows stay equal
-        // height and «الثيم الحالي» can never clip into the card border
-        val cur = ui.tv(if (selected) "الثيم الحالي" else " ", 11.5f, pal.accent, false)
+        val cur = ui.tv(if (selected) "الثيم الحالي" else " ", 11.5f, pal.accent, false)
         cur.gravity = Gravity.CENTER
-        cur.includeFontPadding = true
-        card.addView(cur, ui.lp(4, ui.dp(22)))
+        card.addView(cur, ui.lp(3, ui.dp(20)))
 
+        card.setOnTouchListener { v, e ->
+            if (e.action == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start()
+            } else if (e.action == MotionEvent.ACTION_UP ||
+                e.action == MotionEvent.ACTION_CANCEL
+            ) {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(140)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+            }
+            false
+        }
+        card.setOnClickListener { onPick() }
+        return card
+    }
+
+    /** One living theme: a painted scene strip, name and what it does. */
+    private fun livingCard(
+        a: MainActivity, title: String, desc: String, mode: Int,
+        selected: Boolean, onPick: () -> Unit
+    ): View {
+        val ui = a.ui
+        val pal = ui.pal
+        val card = LinearLayout(a)
+        card.orientation = LinearLayout.VERTICAL
+        val bg = GradientDrawable()
+        bg.setColor(pal.card)
+        bg.cornerRadius = ui.dp(20).toFloat()
+        bg.setStroke(ui.dp(if (selected) 3 else 1), if (selected) pal.accent else pal.line)
+        card.background = bg
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+
+        // scene strip painted in the current accent
+        val scene = object : View(a) {
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val w = width.toFloat(); val h = height.toFloat()
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                paint.color = pal.preview
+                canvas.drawRoundRect(0f, 0f, w, h, ui.dp(14).toFloat(), ui.dp(14).toFloat(), paint)
+                when (mode) {
+                    1 -> { // sky: crescent + stars + arc
+                        paint.color = pal.gold
+                        canvas.drawCircle(w * 0.72f, h * 0.34f, h * 0.20f, paint)
+                        paint.color = pal.preview
+                        canvas.drawCircle(w * 0.80f, h * 0.27f, h * 0.17f, paint)
+                        paint.color = pal.gold
+                        for (k in 0 until 9) {
+                            canvas.drawCircle(
+                                w * (0.10f + (k * 37 % 70) / 100f),
+                                h * (0.14f + (k * 23 % 40) / 100f),
+                                2.2f * ui.d, paint
+                            )
+                        }
+                        paint.style = android.graphics.Paint.Style.STROKE
+                        paint.strokeWidth = 2.5f * ui.d
+                        paint.color = pal.accent
+                        canvas.drawArc(
+                            android.graphics.RectF(w * 0.08f, h * 0.25f, w * 0.92f, h * 1.25f),
+                            180f, 180f, false, paint
+                        )
+                    }
+                    2 -> { // mihrab arch + lamp
+                        paint.style = android.graphics.Paint.Style.STROKE
+                        paint.strokeWidth = 3f * ui.d
+                        paint.color = pal.gold
+                        val path = android.graphics.Path()
+                        path.moveTo(w * 0.28f, h * 0.95f)
+                        path.lineTo(w * 0.28f, h * 0.45f)
+                        path.cubicTo(w * 0.28f, h * 0.16f, w * 0.42f, h * 0.08f, w * 0.5f, h * 0.08f)
+                        path.cubicTo(w * 0.58f, h * 0.08f, w * 0.72f, h * 0.16f, w * 0.72f, h * 0.45f)
+                        path.lineTo(w * 0.72f, h * 0.95f)
+                        canvas.drawPath(path, paint)
+                        paint.style = android.graphics.Paint.Style.FILL
+                        paint.color = pal.gold
+                        canvas.drawCircle(w * 0.5f, h * 0.38f, h * 0.10f, paint)
+                        paint.color = pal.preview
+                        canvas.drawCircle(w * 0.545f, h * 0.345f, h * 0.085f, paint)
+                    }
+                    3 -> { // garden: hills + petals
+                        paint.color = ui.withAlpha(pal.accent, 150)
+                        val path = android.graphics.Path()
+                        path.moveTo(0f, h)
+                        path.cubicTo(w * 0.3f, h * 0.55f, w * 0.55f, h * 0.85f, w, h * 0.62f)
+                        path.lineTo(w, h); path.close()
+                        canvas.drawPath(path, paint)
+                        for (k in 0 until 10) {
+                            paint.color = when (k % 3) {
+                                0 -> pal.accent; 1 -> pal.accent2; else -> pal.gold
+                            }
+                            canvas.save()
+                            canvas.translate(w * (0.10f + (k * 29 % 80) / 100f), h * (0.14f + (k * 31 % 45) / 100f))
+                            canvas.rotate(k * 37f)
+                            canvas.drawOval(
+                                android.graphics.RectF(-6f * ui.d, -3f * ui.d, 6f * ui.d, 3f * ui.d),
+                                paint
+                            )
+                            canvas.restore()
+                        }
+                    }
+                    4 -> { // sea: moon + waves
+                        paint.color = pal.gold
+                        canvas.drawCircle(w * 0.74f, h * 0.26f, h * 0.16f, paint)
+                        paint.color = pal.preview
+                        canvas.drawCircle(w * 0.81f, h * 0.20f, h * 0.14f, paint)
+                        paint.style = android.graphics.Paint.Style.STROKE
+                        paint.strokeWidth = 2.6f * ui.d
+                        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                        for (layer in 0..2) {
+                            paint.color = if (layer == 1) pal.accent2 else pal.accent
+                            val path = android.graphics.Path()
+                            val baseY = h * (0.55f + layer * 0.16f)
+                            path.moveTo(0f, baseY)
+                            var x = 0f
+                            while (x <= w) {
+                                path.lineTo(x, baseY + kotlin.math.sin(x / w * 12f + layer * 1.4f) * h * 0.045f)
+                                x += w / 20f
+                            }
+                            canvas.drawPath(path, paint)
+                        }
+                    }
+                    else -> { // none: calm dot
+                        paint.color = pal.accent
+                        canvas.drawCircle(w / 2f, h / 2f, h * 0.20f, paint)
+                    }
+                }
+            }
+        }
+        card.addView(scene, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(64)
+        ))
+        val t = ui.tv(title, 15f, pal.text, true)
+        card.addView(t, ui.lp(10))
+        card.addView(ui.note(desc), ui.lp(3))
+        val cur = ui.tv(if (selected) "مفعّل حاليًا" else " ", 11.5f, pal.accent, false)
+        card.addView(cur, ui.lp(4, ui.dp(20)))
         card.setOnTouchListener { v, e ->
             if (e.action == MotionEvent.ACTION_DOWN) {
                 v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start()
             } else if (e.action == MotionEvent.ACTION_UP ||
                 e.action == MotionEvent.ACTION_CANCEL
             ) {
-                v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                v.animate().scaleX(1f).scaleY(1f).setDuration(140)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
             }
             false
         }
-        card.setOnClickListener {
-            Prefs.setInt(a, Keys.THEME, i)
-            a.recreate()
-        }
+        card.setOnClickListener { onPick() }
         return card
     }
 }

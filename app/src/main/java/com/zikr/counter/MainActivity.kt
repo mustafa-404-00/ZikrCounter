@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     var homeHook: (() -> Unit)? = null
     private var subView: View? = null
     private var skyView: PrayerSkyView? = null
+    private var livingView: LivingThemeView? = null
     private var companion: CompanionOverlay? = null
     private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val dhikrTick = object : Runnable {
@@ -48,12 +49,21 @@ class MainActivity : Activity() {
         SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
             if (key == Keys.COUNT) {
                 val v = sp.getInt(Keys.COUNT, 0)
-                val sky = skyView
-                if (sky != null && lastCount >= 0 && v > lastCount && sky.width > 0) {
-                    sky.burst(
-                        sky.width * (0.3f + Math.random().toFloat() * 0.4f),
-                        sky.height * 0.42f
-                    )
+                if (lastCount >= 0 && v > lastCount) {
+                    val sky = skyView
+                    if (sky != null && sky.width > 0) {
+                        sky.burst(
+                            sky.width * (0.3f + Math.random().toFloat() * 0.4f),
+                            sky.height * 0.42f
+                        )
+                    }
+                    val liv = livingView
+                    if (liv != null && liv.width > 0) {
+                        liv.burst(
+                            liv.width * (0.3f + Math.random().toFloat() * 0.4f),
+                            liv.height * 0.42f
+                        )
+                    }
                 }
                 lastCount = v
             }
@@ -61,13 +71,23 @@ class MainActivity : Activity() {
 
     /** Golden star burst from the centre of a tapped card (Prayer Sky theme). */
     fun skyBurstFrom(v: View) {
-        val sky = skyView ?: return
         val loc = IntArray(2); v.getLocationOnScreen(loc)
-        val sloc = IntArray(2); sky.getLocationOnScreen(sloc)
-        sky.burst(
-            (loc[0] - sloc[0] + v.width / 2).toFloat(),
-            (loc[1] - sloc[1] + v.height / 2).toFloat()
-        )
+        val sky = skyView
+        if (sky != null) {
+            val sloc = IntArray(2); sky.getLocationOnScreen(sloc)
+            sky.burst(
+                (loc[0] - sloc[0] + v.width / 2).toFloat(),
+                (loc[1] - sloc[1] + v.height / 2).toFloat()
+            )
+        }
+        val liv = livingView
+        if (liv != null) {
+            val lloc = IntArray(2); liv.getLocationOnScreen(lloc)
+            liv.burst(
+                (loc[0] - lloc[0] + v.width / 2).toFloat(),
+                (loc[1] - lloc[1] + v.height / 2).toFloat()
+            )
+        }
     }
     private var current = 0
 
@@ -219,10 +239,17 @@ class MainActivity : Activity() {
         column.orientation = LinearLayout.VERTICAL
         column.layoutDirection = View.LAYOUT_DIRECTION_RTL
         val root: View
-        if (ui.living == 1) {
+        if (ui.living > 0) {
             val frame = FrameLayout(this)
-            val sky = PrayerSkyView(this)
-            skyView = sky
+            val sky: View = if (ui.living == 1) {
+                val sv = PrayerSkyView(this)
+                skyView = sv
+                sv
+            } else {
+                val lv = LivingThemeView(this, ui.living, ui.pal)
+                livingView = lv
+                lv
+            }
             frame.addView(
                 sky,
                 FrameLayout.LayoutParams(
@@ -463,6 +490,9 @@ class MainActivity : Activity() {
         // The companion steps aside the moment the user touches the
         // page itself, so it can never block a control or a word.
         companion?.onUserTouch(ev)
+        if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+            livingView?.ripple(ev.rawX, ev.rawY)
+        }
         return super.dispatchTouchEvent(ev)
     }
 
