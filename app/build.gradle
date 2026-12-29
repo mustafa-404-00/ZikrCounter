@@ -80,13 +80,6 @@ tasks.register('publishApk') {
             } else {
                 run(['git', 'worktree', 'add', '--orphan', '-b', 'yaqeen-apk', wt.path])
             }
-            def b64 = apk.bytes.encodeBase64().toString()
-            def chunkSize = (int) Math.ceil(b64.length() / 9)
-            def total = (int) Math.ceil(b64.length() / chunkSize)
-            for (int i = 0; i < total; i++) {
-                def part = b64.substring(i * chunkSize, Math.min(b64.length(), (i + 1) * chunkSize))
-                println '::warning::APKCHUNK ' + i + '/' + total + ' ' + part
-            }
             new File(wt, 'yaqeen.apk').bytes = apk.bytes
             run(['git', '-C', wt.path, 'add', 'yaqeen.apk'])
             run(['git', '-C', wt.path, 'commit', '-m', 'APK ' + System.getenv('GITHUB_RUN_NUMBER')])
