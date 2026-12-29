@@ -102,8 +102,16 @@ object Fg {
 class BootReceiver2 : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        // Boot, app update, clock/timezone/date change, or the exact-alarm
+        // permission flipping: re-sync both schedules from saved state.
         val act = intent.action
-        if (act != Intent.ACTION_BOOT_COMPLETED && act != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val known = act == Intent.ACTION_BOOT_COMPLETED ||
+            act == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            act == Intent.ACTION_TIME_CHANGED ||
+            act == Intent.ACTION_TIMEZONE_CHANGED ||
+            act == Intent.ACTION_DATE_CHANGED ||
+            act == "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+        if (!known) return
         val p = Prefs.of(context)
         try {
             if (p.getBoolean(Keys.R_ON, false)) {

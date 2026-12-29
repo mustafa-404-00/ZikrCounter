@@ -210,15 +210,16 @@ object SoundPage {
         // ------------------------------------------------ main
         root.addView(
             ui.group(Icons.WAVE, "التذكير والتكرار", "كل قد إيه وكام مرة", true) { b ->
-                ui.addSwitch(
-                    b, "تشغيل التذكير الصوتي", "شغّال دايماً لحد ما تقفله انت",
-                    prefs.getBoolean(Keys.R_ON, false)
-                ) { v -> a.setReminder(v) }
+                b.addView(ui.note("التشغيل والقفل من الأيقونة الثابتة تحت على الشمال في أي صفحة: دوسة تشغّل ودوسة تقفل."))
+                b.addView(ui.tv(Reliability.nextDhikrText(a), 15f, ui.pal.accent, true), ui.lp(8))
                 ui.addSlider(
                     b, "يتكرر كل", 59,
                     (prefs.getInt(Keys.R_MIN, 5) - 1).coerceIn(0, 59),
                     { p -> (1 + p).toString() + " دقيقة" }
-                ) { p -> Prefs.setInt(a, Keys.R_MIN, 1 + p) }
+                ) { p ->
+                    Prefs.setInt(a, Keys.R_MIN, 1 + p)
+                    a.paintDhikrBtn()
+                }
                 ui.addSlider(
                     b, "عدد مرات تشغيل الصوت في كل مرة", 49,
                     (prefs.getInt(Keys.R_REPEAT, 1) - 1).coerceIn(0, 49),
@@ -379,6 +380,7 @@ object SoundPage {
             }, ui.lp(12)
         )
 
+        root.addView(Reliability.card(a), ui.lp(12))
         return ui.scroll(root)
     }
 }

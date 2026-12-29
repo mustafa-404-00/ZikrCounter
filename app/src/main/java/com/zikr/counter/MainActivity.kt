@@ -37,6 +37,16 @@ class MainActivity : Activity() {
     private var subView: View? = null
     private var skyView: PrayerSkyView? = null
     private var companion: CompanionOverlay? = null
+    private var dhikrBtn: FrameLayout? = null
+    private var dhikrIcon: IconView? = null
+    private var dhikrLabel: TextView? = null
+    private val dhikrHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val dhikrTick = object : Runnable {
+        override fun run() {
+            paintDhikrBtn()
+            dhikrHandler.postDelayed(this, 1000)
+        }
+    }
     private var lastCount = -1
     private val countListener =
         SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
@@ -123,12 +133,21 @@ class MainActivity : Activity() {
         if (t != null) t.text = usageStatus()
         val h = homeHook
         if (h != null) h()
+        // Every return to the app re-syncs both schedules from the single
+        // saved state, so a killed service or a permission change heals.
+        if (::prefs.isInitialized) {
+            if (prefs.getBoolean(AK.ON, false)) AdhanService.sync(this)
+            if (prefs.getBoolean(Keys.R_ON, false)) syncReminder()
+        }
+        dhikrHandler.removeCallbacks(dhikrTick)
+        dhikrHandler.post(dhikrTick)
     }
 
     override fun onPause() {
         // Companion goes completely silent/still outside the app;
         // adhan and voice reminder services are unaffected.
         companion?.onBackground()
+        dhikrHandler.removeCallbacks(dhikrTick)
         super.onPause()
     }
 
@@ -288,6 +307,7 @@ class MainActivity : Activity() {
         val comp = CompanionOverlay(this)
         companion = comp
         outer.addView(comp.root)
+        outer.addView(buildDhikrBtn())
         setContentView(outer)
         select(start.coerceIn(0, tabs.size - 1))
         comp.refresh(userTapped = false)
@@ -414,10 +434,88 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * THE dhikr switch for the whole app: one fixed icon, tap = on
+     * (plays now, then repeats), tap again = off immediately.
+     */
+    private fun buildDhikrBtn(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val btn = FrameLayout(this)
+        btn.elevation = ui.dp(10).toFloat()
+        val iv = ui.ic(Icons.WAVE, ui.pal.onAccent)
+        btn.addView(iv, FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER))
+        btn.setOnClickListener { toggleDhikr() }
+        ui.ripple(btn)
+        dhikrBtn = btn
+        dhikrIcon = iv
+        row.addView(btn, LinearLayout.LayoutParams(ui.dp(60), ui.dp(60)))
+        val lab = ui.tv("", 12.5f, ui.pal.text, true)
+        lab.background = ui.round(ui.pal.card, 14)
+        lab.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
+        lab.elevation = ui.dp(6).toFloat()
+        dhikrLabel = lab
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.marginStart = ui.dp(8)
+        row.addView(lab, lp)
+        val fl = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START
+        )
+        fl.marginStart = ui.dp(14)
+        fl.bottomMargin = ui.dp(92)
+        row.layoutParams = fl
+        paintDhikrBtn()
+        return row
+    }
+
+    fun paintDhikrBtn() {
+        val btn = dhikrBtn ?: return
+        if (!::prefs.isInitialized) return
+        val on = prefs.getBoolean(Keys.R_ON, false)
+        val g = android.graphics.drawable.GradientDrawable()
+        g.shape = android.graphics.drawable.GradientDrawable.OVAL
+        g.setColor(if (on) ui.pal.accent else ui.pal.chip)
+        btn.background = g
+        dhikrIcon?.setTint(if (on) ui.pal.onAccent else ui.pal.sub)
+        dhikrLabel?.text = Reliability.nextDhikrText(this)
+        dhikrLabel?.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    fun toggleDhikr() {
+        val on = !prefs.getBoolean(Keys.R_ON, false)
+        if (on && Sounds.list(this).isEmpty()) {
+            Toast.makeText(this, "ضيف ملف صوتي الأول من صفحة الذكر", Toast.LENGTH_LONG).show()
+            select(3)
+            return
+        }
+        setReminder(on)
+        Toast.makeText(
+            this,
+            if (on) "الذكر اشتغل — وكل " + prefs.getInt(Keys.R_MIN, 5) + " دقيقة هيتكرر"
+            else "الذكر اتقفل",
+            Toast.LENGTH_SHORT
+        ).show()
+        paintDhikrBtn()
+    }
+
     fun setReminder(on: Boolean) {
         prefs.edit().putBoolean(Keys.R_ON, on).apply()
         if (on) askNotifications()
         syncReminder()
+        if (on) {
+            // Immediate feedback: play now, the interval counts from here.
+            try {
+                val i = Intent(this, ReminderService::class.java)
+                i.action = "PLAY"
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            } catch (e: Exception) {
+            }
+        }
+        paintDhikrBtn()
     }
 
     fun syncReminder() {
