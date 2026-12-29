@@ -190,7 +190,7 @@ object SoundPage {
                     prefs.getBoolean(Keys.R_ON, false)
                 ) { v ->
                     if (v && Sounds.list(a).isEmpty()) {
-                        Toast.makeText(a, "ضيف ملف صوتي الأول من مكتبة الأصوات تحت", Toast.LENGTH_LONG).show()
+                        Toast.makeText(a, "نزّل صوت الصلاة على النبي ﷺ الأول من تحت", Toast.LENGTH_LONG).show()
                         a.recreate()
                     } else {
                         a.setReminder(v)
@@ -242,28 +242,39 @@ object SoundPage {
             }, ui.lp(12)
         )
 
-        // ------------------------------------------------ library
+        // ------------------------------------------------ salawat downloads
         root.addView(
-            ui.group(Icons.NOTE, "مكتبة الأصوات", "أصواتك اللي ضفتها من موبايلك", true) { b ->
-                val sounds = Sounds.list(a)
-                val sel = currentIdx(a)
-                if (sounds.isEmpty()) {
-                    b.addView(
-                        ui.note("لسه مفيش أصوات. اضغط «إضافة ملف صوتي» واختار ملف من موبايلك (mp3 أو m4a أو wav)."),
-                        ui.lp(4)
+            ui.group(Icons.NOTE, "الصلاة على النبي ﷺ", "دوسة واحدة تنزّل وتتظبط على طول", true) { b ->
+                val have = Sounds.list(a).map { it.second }.toSet()
+                for (cat in Sounds.catalog) {
+                    val downloaded = have.contains(cat.name)
+                    val btn = ui.btn(
+                        (if (downloaded) "✓ " else "⬇ ") + cat.name, if (downloaded) 1 else 0
                     )
+                    btn.setOnClickListener {
+                        if (downloaded) {
+                            Sounds.selectByName(a, cat.name)
+                            Toast.makeText(a, "تم، بقى هو صوت التذكير ﷺ", Toast.LENGTH_SHORT).show()
+                            a.recreate()
+                        } else {
+                            btn.text = "بنزّل..."
+                            btn.isEnabled = false
+                            Sounds.addHosted(a, cat) { ok ->
+                                Toast.makeText(
+                                    a,
+                                    if (ok) "تم، وبقى هو صوت التذكير ﷺ" else "التنزيل فشل، اتأكد من النت",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                a.recreate()
+                            }
+                        }
+                    }
+                    b.addView(btn, ui.lp(10, ui.dp(54)))
+                    b.addView(ui.note(cat.sub), ui.lp(4))
                 }
-                for (s in sounds) {
-                    b.addView(soundRow(a, s.first, s.second, s.first == sel), ui.lp(10))
-                }
-                val add = ui.btn("+  إضافة ملف صوتي", 0)
+                val add = ui.btn("+  إضافة ملف صوتي من الموبايل", 1)
                 add.setOnClickListener { a.pickFile(101, "audio/*") }
                 b.addView(add, ui.lp(14, ui.dp(50)))
-
-                ui.addSwitch(
-                    b, "تبديل بين الأصوات", "كل مرة يشتغل صوت من المكتبة بالترتيب",
-                    prefs.getBoolean(Keys.SND_ROT, false)
-                ) { v -> Prefs.setBool(a, Keys.SND_ROT, v) }
             }, ui.lp(14)
         )
 

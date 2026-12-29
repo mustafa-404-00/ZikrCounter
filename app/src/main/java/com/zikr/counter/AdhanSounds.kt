@@ -9,62 +9,46 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import android.util.Base64
 
 object AdhanSounds {
 
-    class Cat(val name: String, val sub: String, val url: String)
+    class Cat(val name: String, val sub: String, val group: String, val fajr: Boolean, val urls: List<String>) {
+        constructor(name: String, sub: String, group: String, url: String) : this(name, sub, group, false, listOf(url))
+    }
 
-    /** One-tap adhan downloads, hosted on archive.org. */
+    private const val HOST = "https://raw.githubusercontent.com/mustafa-404-00/ZikrCounter/yaqeen-sounds/sounds/"
+
+    /** Organized one-tap adhan downloads. Mustaf's own files first, original quality. */
     val catalog = listOf(
         Cat(
-            "مشاري راشد العفاسي", "الأشهر",
-            "https://archive.org/download/AdhanMisharyRashid/Adhan%20Mishary%20Rashid.mp3"
+            "الأذان الأروع", "للفجر 🌙 • اختيار مصطفى • جودة أصلية", "اختيارات مصطفى", true,
+            (0..7).map { HOST + "adhan-beautiful.mp3.b64.part0" + it }
         ),
         Cat(
-            "مصطفى النعمان", "من المسجد النبوي",
-            "https://archive.org/download/numan/numan.mp3"
+            "ماهر المعيقلي", "اختيار مصطفى • جودة أصلية", "اختيارات مصطفى", false,
+            listOf(HOST + "adhan-muaiqly.mp3.b64.part00", HOST + "adhan-muaiqly.mp3.b64.part01")
         ),
-        Cat(
-            "مصطفى إسماعيل", "من الأزهر 1960",
-            "https://archive.org/download/Mustafa_Azan/05-Azan_AlAzhar_1960%20(Fajr.Balad.Shams).mp3"
-        ),
-        Cat(
-            "محمد صديق المنشاوي", "تسجيل نادر",
-            "https://archive.org/download/Athanlelmenshawy/" +
-                "%D8%A3%D8%B0%D8%A7%D9%86%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20" +
-                "%D9%85%D8%AD%D9%85%D8%AF%20%D8%B5%D8%AF%D9%8A%D9%82%20" +
-                "%D8%A7%D9%84%D9%85%D9%86%D8%B4%D8%A7%D9%88%D9%8A.mp3"
-        ),
-        Cat(
-            "علي محمود", "صوت مصر القديم",
-            "https://archive.org/download/hanyelbaik1971_hotmail_201307/" +
-                "%25D8%25A3%25D8%25B0%25D8%25A7%25D9%2586%20%25D8%25A7%25D9%2584%25D8%25B4%25D9%258A%25D8%25AE%20" +
-                "%25D8%25B9%25D9%2584%25D9%258A%20%25D9%2585%25D8%25AD%25D9%2585%25D9%2588%25D8%25AF.mp3"
-        ),
-        Cat(
-            "راغب مصطفى غلوش", "",
-            "https://archive.org/download/azan.raghib/azan.raghib.mp3"
-        ),
-        Cat(
-            "إبراهيم البلوشي", "",
-            "https://archive.org/download/EbriheemAlbaloshi/1.mp3"
-        ),
-        Cat(
-            "أحمد العمادي", "من قطر",
-            "https://archive.org/download/AdanByAhmadAlemadiQatar/" +
-                "Adan%20by%20Ahmad%20Alemadi%20Qatar-%20" +
-                "%D8%A3%D8%B0%D8%A7%D9%86%20%D8%A8%D8%B5%D9%88%D8%AA%20" +
-                "%D8%A3%D8%AD%D9%85%D8%AF%20%D8%A7%D9%84%D8%B9%D9%85%D8%A7%D8%AF%D9%8A%20" +
-                "%D9%82%D8%B7%D8%B1.mp3"
-        ),
-        Cat(
-            "حمزة الحلبية", "",
-            "https://archive.org/download/AdhaN_M_up-by-muslem/001-.mp3"
-        ),
-        Cat(
-            "أذان القدس", "",
-            "https://archive.org/download/AdhaN_M_up-by-muslem/007--.mp3"
-        )
+        Cat("مشاري راشد العفاسي", "الأشهر", "أصوات مشهورة",
+            "https://archive.org/download/AdhanMisharyRashid/Adhan%20Mishary%20Rashid.mp3"),
+        Cat("مصطفى النعمان", "من المسجد النبوي", "أصوات مشهورة",
+            "https://archive.org/download/numan/numan.mp3"),
+        Cat("أحمد العمادي", "من قطر", "أصوات مشهورة",
+            "https://archive.org/download/AdanByAhmadAlemadiQatar/Adan%20by%20Ahmad%20Alemadi%20Qatar-%D8%A3%D8%B0%D8%A7%D9%86%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%A3%D8%AD%D9%85%D8%AF%20%D8%A7%D9%84%D8%B9%D9%85%D8%A7%D8%AF%D9%8A%20%D9%82%D8%B7%D8%B1.mp3"),
+        Cat("إبراهيم البلوشي", "", "أصوات مشهورة",
+            "https://archive.org/download/EbriheemAlbaloshi/1.mp3"),
+        Cat("مصطفى إسماعيل", "من الأزهر 1960", "من مصر والشام",
+            "https://archive.org/download/Mustafa_Azan/05-Azan_AlAzhar_1960%20(Fajr.Balad.Shams).mp3"),
+        Cat("محمد صديق المنشاوي", "تسجيل نادر", "من مصر والشام",
+            "https://archive.org/download/Athanlelmenshawy/%D8%A3%D8%B0%D8%A7%D9%86%20%D8%A7%D9%84%D8%B4%D9%8A%D8%AE%20%D9%85%D8%AD%D9%85%D8%AF%20%D8%B5%D8%AF%D9%8A%D9%82%20%D8%A7%D9%84%D9%85%D9%86%D8%B4%D8%A7%D9%88%D9%8A.mp3"),
+        Cat("علي محمود", "صوت مصر القديم", "من مصر والشام",
+            "https://archive.org/download/hanyelbaik1971_hotmail_201307/%25D8%25A3%25D8%25B0%25D8%25A7%25D9%2586%20%25D8%25A7%25D9%2584%25D8%25B4%25D9%258A%25D8%25AE%20%25D8%25B9%25D9%2584%25D9%258A%20%25D9%2585%25D8%2585%25D9%2585%25D9%2588%25D8%25AF.mp3"),
+        Cat("راغب مصطفى غلوش", "", "من مصر والشام",
+            "https://archive.org/download/azan.raghib/azan.raghib.mp3"),
+        Cat("حمزة الحلبية", "", "من مصر والشام",
+            "https://archive.org/download/AdhaN_M_up-by-muslem/001-.mp3"),
+        Cat("أذان القدس", "", "من مصر والشام",
+            "https://archive.org/download/AdhaN_M_up-by-muslem/007--.mp3")
     )
 
     private fun dir(c: Context): File {
@@ -87,11 +71,20 @@ object AdhanSounds {
         return out
     }
 
-    private fun save(c: Context, idx: Int, name: String) {
+    private fun save(c: Context, idx: Int, name: String, fajr: Boolean = false) {
         val p = Prefs.of(c)
         val ed = p.edit().putString(nameKey(idx), name).putInt(AK.SND_NEXT, idx + 1)
-        if (p.getInt(AK.SEL, -1) < 0) ed.putInt(AK.SEL, idx)
+        if (fajr) ed.putInt(AK.SEL_FAJR, idx) else ed.putInt(AK.SEL, idx)
         ed.apply()
+    }
+
+    fun selectByName(c: Context, name: String, fajr: Boolean): Boolean {
+        for (s in list(c)) if (s.second == name) {
+            val ed = Prefs.of(c).edit()
+            if (fajr) ed.putInt(AK.SEL_FAJR, s.first) else ed.putInt(AK.SEL, s.first)
+            ed.apply(); return true
+        }
+        return false
     }
 
     fun addUri(c: Context, uri: Uri): Boolean {
@@ -134,10 +127,10 @@ object AdhanSounds {
         }
     }
 
-    fun addUrl(c: Context, name: String, url: String, done: (Boolean) -> Unit) {
+    fun addUrl(c: Context, name: String, urls: List<String>, fajr: Boolean, done: (Boolean) -> Unit) {
         // Only encrypted downloads, so a pasted link cannot be intercepted
         // or silently replaced on the network.
-        if (!url.startsWith("https://")) {
+        if (urls.isEmpty() || urls.any { !it.startsWith("https://") }) {
             done(false)
             return
         }
@@ -147,35 +140,43 @@ object AdhanSounds {
             var dest: File? = null
             try {
                 val idx = Prefs.of(app).getInt(AK.SND_NEXT, 0)
-                val con = URL(url).openConnection() as HttpURLConnection
-                con.connectTimeout = 15000
-                con.readTimeout = 30000
-                con.setRequestProperty("User-Agent", "Mozilla/5.0")
-                if (con.responseCode == 200) {
-                    val d = file(app, idx)
-                    dest = d
-                    // Cap the download so a bad link cannot fill the storage.
-                    var total = 0L
-                    con.inputStream.use { ins ->
-                        FileOutputStream(d).use { out ->
-                            val buf = ByteArray(8192)
-                            while (true) {
-                                val n = ins.read(buf)
-                                if (n < 0) break
-                                total += n
-                                if (total > 60_000_000L) throw Exception("file too large")
-                                out.write(buf, 0, n)
+                val d = file(app, idx)
+                dest = d
+                var total = 0L
+                FileOutputStream(d).use { out ->
+                    for (url in urls) {
+                        val con = URL(url).openConnection() as HttpURLConnection
+                        con.connectTimeout = 15000
+                        con.readTimeout = 60000
+                        con.setRequestProperty("User-Agent", "Mozilla/5.0")
+                        if (con.responseCode != 200) throw Exception("download failed")
+                        if (url.contains(".b64")) {
+                            val text = con.inputStream.bufferedReader().readText()
+                            val bytes = Base64.decode(text, Base64.DEFAULT)
+                            total += bytes.size
+                            if (total > 60_000_000L) throw Exception("file too large")
+                            out.write(bytes)
+                        } else {
+                            con.inputStream.use { ins ->
+                                val buf = ByteArray(8192)
+                                while (true) {
+                                    val n = ins.read(buf)
+                                    if (n < 0) break
+                                    total += n
+                                    if (total > 60_000_000L) throw Exception("file too large")
+                                    out.write(buf, 0, n)
+                                }
                             }
                         }
-                    }
-                    if (d.length() > 20000L) {
-                        save(app, idx, name)
-                        ok = true
-                    } else {
-                        d.delete()
+                        con.disconnect()
                     }
                 }
-                con.disconnect()
+                if (d.length() > 20000L) {
+                    save(app, idx, name, fajr)
+                    ok = true
+                } else {
+                    d.delete()
+                }
             } catch (e: Exception) {
                 dest?.delete()
             }

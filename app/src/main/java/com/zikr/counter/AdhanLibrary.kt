@@ -21,10 +21,10 @@ object AdhanLibrary {
         return e
     }
 
-    private fun download(a: MainActivity, name: String, url: String, refresh: () -> Unit) {
+    private fun download(a: MainActivity, name: String, urls: List<String>, fajr: Boolean, refresh: () -> Unit) {
         Toast.makeText(a, "بنزّل الأذان...", Toast.LENGTH_SHORT).show()
-        AdhanSounds.addUrl(a, name, url) { ok ->
-            val msg = if (ok) "تمت إضافة الأذان" else "التنزيل فشل، اتأكد من الرابط والنت"
+        AdhanSounds.addUrl(a, name, urls, fajr) { ok ->
+            val msg = if (ok) "تم، وبقى هو الأذان المختار" else "التنزيل فشل، اتأكد من النت"
             Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
             if (ok) refresh()
         }
@@ -45,7 +45,7 @@ object AdhanLibrary {
                 var name = fn.text.toString().trim()
                 if (name.isEmpty()) name = "أذان مضاف"
                 if (url.startsWith("http")) {
-                    download(a, name, url, refresh)
+                    download(a, name, listOf(url), false, refresh)
                 } else {
                     Toast.makeText(a, "الرابط لازم يبدأ بـ http", Toast.LENGTH_SHORT).show()
                 }
@@ -118,7 +118,7 @@ object AdhanLibrary {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
         val btn = ui.tv(
-            if (downloaded) "✓ موجود" else "⬇ تنزيل",
+            if (downloaded) "✓ اختاره" else "⬇ نزّل واختاره",
             13.5f, if (downloaded) ui.pal.sub else ui.pal.onAccent, true
         )
         btn.background = ui.round(
@@ -126,12 +126,16 @@ object AdhanLibrary {
         )
         btn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
         r.addView(btn)
-        if (!downloaded) {
-            ui.ripple(r)
-            r.setOnClickListener {
+        ui.ripple(r)
+        r.setOnClickListener {
+            if (downloaded) {
+                AdhanSounds.selectByName(a, cat.name, cat.fajr)
+                Toast.makeText(a, "تم، بقى هو الأذان المختار", Toast.LENGTH_SHORT).show()
+                refresh()
+            } else {
                 btn.text = "بنزّل..."
                 r.isClickable = false
-                download(a, cat.name, cat.url, refresh)
+                download(a, cat.name, cat.urls, cat.fajr, refresh)
             }
         }
         box.addView(r, ui.lp(8))
@@ -158,7 +162,12 @@ object AdhanLibrary {
                 ui.lp(4)
             )
             val have = items.map { it.second }.toSet()
+            var lastGroup = ""
             for (cat in AdhanSounds.catalog) {
+                if (cat.group != lastGroup) {
+                    lastGroup = cat.group
+                    box.addView(ui.tv(cat.group, 14.5f, ui.pal.accent, true), ui.lp(14))
+                }
                 catalogRow(a, box, cat, have.contains(cat.name), refresh)
             }
 
