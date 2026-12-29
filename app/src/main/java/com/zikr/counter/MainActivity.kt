@@ -308,9 +308,58 @@ class MainActivity : Activity() {
         companion = comp
         outer.addView(comp.root)
         outer.addView(buildDhikrBtn())
+        outer.addView(buildSplash())
         setContentView(outer)
         select(start.coerceIn(0, tabs.size - 1))
         comp.refresh(userTapped = false)
+    }
+
+    /**
+     * Elegant opening face: app icon + «يقين», ~1.15s, then a smooth fade
+     * into home. Purely visual — adhan/dhikr sync already ran in onCreate.
+     */
+    private fun buildSplash(): View {
+        val pal = ui.pal
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        val g = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(pal.bg, pal.card)
+        )
+        box.background = g
+        box.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        val iconId = resources.getIdentifier("yaqeen_icon", "mipmap", packageName)
+        if (iconId != 0) {
+            val iv = android.widget.ImageView(this)
+            iv.setImageResource(iconId)
+            iv.elevation = ui.dp(12).toFloat()
+            box.addView(iv, LinearLayout.LayoutParams(ui.dp(132), ui.dp(132)))
+        }
+        val name = ui.tv("يقين", 44f, pal.text, true)
+        name.gravity = Gravity.CENTER
+        box.addView(name, ui.lp(22))
+        val line = View(this)
+        line.background = ui.round(pal.gold, 999)
+        val llp = LinearLayout.LayoutParams(ui.dp(72), ui.dp(4))
+        llp.topMargin = ui.dp(12)
+        llp.gravity = Gravity.CENTER_HORIZONTAL
+        box.addView(line, llp)
+        val tag = ui.tv("رفيقك اليومي للذكر والصلاة", 15f, pal.sub, false)
+        tag.gravity = Gravity.CENTER
+        box.addView(tag, ui.lp(14))
+        box.alpha = 0f
+        box.scaleX = 0.98f
+        box.scaleY = 0.98f
+        box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).start()
+        box.postDelayed({
+            box.animate().alpha(0f).setDuration(350).withEndAction {
+                (box.parent as? ViewGroup)?.removeView(box)
+            }.start()
+        }, 1150)
+        return box
     }
 
     private fun select(i: Int) {
