@@ -67,7 +67,7 @@ tasks.register('publishApk') {
                 def p = new ProcessBuilder(cmd).directory(rootDir)
                     .redirectErrorStream(true).start()
                 def out = p.inputStream.text
-                if (p.waitFor() != 0) throw new RuntimeException(cmd[0] + ' failed')
+                if (p.waitFor() != 0) throw new RuntimeException(cmd.take(4).join(' ') + ' failed')
                 out
             }
             run(['git', 'config', 'user.email', 'actions@github.com'])
